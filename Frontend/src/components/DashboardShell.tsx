@@ -3,7 +3,18 @@ import type { User } from '../lib/api'
 import { MaileyLogo } from './MaileyLogo'
 import { MobileNavDrawer, type MobileNavDrawerHandle } from './MobileNavDrawer'
 
-export type DashboardSection = 'overview' | 'keys' | 'quickstart' | 'settings'
+export type DashboardSection =
+  | 'inbox'
+  | 'leads'
+  | 'forms'
+  | 'workspace'
+  | 'account'
+  | 'agent-access'
+
+const SITE_URL = (import.meta.env.VITE_SITE_URL || 'https://mailey.dev').replace(
+  /\/+$/,
+  '',
+)
 
 interface NavItem {
   id: DashboardSection
@@ -13,8 +24,8 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   {
-    id: 'overview',
-    label: 'Overview',
+    id: 'inbox',
+    label: 'Inbox',
     icon: (
       <svg
         aria-hidden="true"
@@ -26,16 +37,100 @@ const navItems: NavItem[] = [
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        <rect width="7" height="9" x="3" y="3" rx="1" />
-        <rect width="7" height="5" x="14" y="3" rx="1" />
-        <rect width="7" height="9" x="14" y="12" rx="1" />
-        <rect width="7" height="5" x="3" y="16" rx="1" />
+        <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
+        <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
       </svg>
     ),
   },
   {
-    id: 'keys',
-    label: 'Access Keys',
+    id: 'leads',
+    label: 'Leads',
+    icon: (
+      <svg
+        aria-hidden="true"
+        className="h-4 w-4"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+        <circle cx="9" cy="7" r="4" />
+        <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+      </svg>
+    ),
+  },
+  {
+    id: 'forms',
+    label: 'Forms',
+    icon: (
+      <svg
+        aria-hidden="true"
+        className="h-4 w-4"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <rect width="7" height="7" x="3" y="3" rx="1" />
+        <rect width="7" height="7" x="14" y="3" rx="1" />
+        <rect width="7" height="7" x="14" y="14" rx="1" />
+        <rect width="7" height="7" x="3" y="14" rx="1" />
+      </svg>
+    ),
+  },
+  {
+    id: 'workspace',
+    label: 'Workspace',
+    icon: (
+      <svg
+        aria-hidden="true"
+        className="h-4 w-4"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" />
+        <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" />
+        <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" />
+        <path d="M10 6h4" />
+        <path d="M10 10h4" />
+        <path d="M10 14h4" />
+        <path d="M10 18h4" />
+      </svg>
+    ),
+  },
+  {
+    id: 'account',
+    label: 'Account',
+    icon: (
+      <svg
+        aria-hidden="true"
+        className="h-4 w-4"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <circle cx="12" cy="12" r="10" />
+        <circle cx="12" cy="10" r="3" />
+        <path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662" />
+      </svg>
+    ),
+  },
+  {
+    id: 'agent-access',
+    label: 'Agent access',
     icon: (
       <svg
         aria-hidden="true"
@@ -53,62 +148,35 @@ const navItems: NavItem[] = [
       </svg>
     ),
   },
-  {
-    id: 'quickstart',
-    label: 'Quickstart',
-    icon: (
-      <svg
-        aria-hidden="true"
-        className="h-4 w-4"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <polyline points="4 17 10 11 4 5" />
-        <line x1="12" x2="20" y1="19" y2="19" />
-      </svg>
-    ),
-  },
-  {
-    id: 'settings',
-    label: 'Settings',
-    icon: (
-      <svg
-        aria-hidden="true"
-        className="h-4 w-4"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
-        <circle cx="12" cy="12" r="3" />
-      </svg>
-    ),
-  },
 ]
 
-const sectionTitles: Record<DashboardSection, { title: string; subtitle: string }> = {
-  overview: {
-    title: 'Overview',
-    subtitle: 'Monitor your active form endpoints and monthly delivery quota.',
+const sectionTitles: Record<
+  DashboardSection,
+  { title: string; subtitle: string }
+> = {
+  inbox: {
+    title: 'Inbox',
+    subtitle: 'Stateless delivery overview and live test endpoint.',
   },
-  keys: {
-    title: 'Access Keys',
-    subtitle: 'Create, restrict, and manage your ml_live_ public form keys.',
+  leads: {
+    title: 'Leads',
+    subtitle: 'AI spam filtering, intent tagging, and mailto: reply drafts.',
   },
-  quickstart: {
-    title: 'Quickstart',
-    subtitle: 'Copy-paste HTML and JavaScript snippets wired to your live key.',
+  forms: {
+    title: 'Forms',
+    subtitle: 'Create, domain-lock, and manage your ml_live_ access keys.',
   },
-  settings: {
-    title: 'Settings',
-    subtitle: 'Account email verification, plan limits, and session controls.',
+  workspace: {
+    title: 'Workspace',
+    subtitle: 'Allowed domains, monthly quota capacity, and plan details.',
+  },
+  account: {
+    title: 'Account',
+    subtitle: 'Email verification, recipient inbox, and session settings.',
+  },
+  'agent-access': {
+    title: 'Agent access',
+    subtitle: 'Connect Cursor, Claude Code, Windsurf, or Gemini CLI via /llms.txt.',
   },
 }
 
@@ -118,7 +186,9 @@ interface DashboardShellProps {
   keyCount: number
   hasActiveKey: boolean
   sendingTest: boolean
+  flush?: boolean
   onSelectSection: (section: DashboardSection) => void
+  onOpenQuickFind: () => void
   onTestForm: () => void
   onCreateKey: () => void
   onLogout: () => void
@@ -131,7 +201,9 @@ export function DashboardShell({
   keyCount,
   hasActiveKey,
   sendingTest,
+  flush = false,
   onSelectSection,
+  onOpenQuickFind,
   onTestForm,
   onCreateKey,
   onLogout,
@@ -146,24 +218,56 @@ export function DashboardShell({
     drawerRef.current?.close()
   }
 
+  const userInitial = (user.email.trim()[0] || 'M').toUpperCase()
+
   const sidebarContent = (
     <>
-      <div className="flex h-16 items-center gap-3 border-b border-slate-200 px-5">
+      <div className="flex h-16 items-center gap-3 border-b border-slate-200 px-4">
         <MaileyLogo className="h-8 w-8 shrink-0" />
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-bold tracking-tight text-slate-900">
+          <div className="flex items-center gap-1.5">
+            <span className="truncate text-sm font-bold tracking-tight text-slate-900">
               Mailey
             </span>
-            <span className="rounded-md border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
-              {user.plan}
-            </span>
           </div>
-          <p className="truncate text-[11px] text-slate-500">Form Backend</p>
+          <p className="truncate text-[11px] text-slate-500">Personal</p>
         </div>
       </div>
 
-      <nav aria-label="Dashboard navigation" className="flex-1 space-y-1 p-3">
+      {/* Quick find trigger */}
+      <div className="px-3 pt-3">
+        <button
+          type="button"
+          onClick={() => {
+            drawerRef.current?.close()
+            onOpenQuickFind()
+          }}
+          className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500 transition hover:border-slate-300 hover:bg-slate-100/70 hover:text-slate-800"
+        >
+          <span className="flex items-center gap-2">
+            <svg
+              aria-hidden="true"
+              className="h-3.5 w-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+            Quick find
+          </span>
+          <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500">
+            ⌘K
+          </kbd>
+        </button>
+      </div>
+
+      {/* Primary 6 endpoints */}
+      <nav aria-label="Dashboard navigation" className="flex-1 space-y-0.5 p-3">
         {navItems.map((item) => {
           const active = activeSection === item.id
           return (
@@ -172,17 +276,17 @@ export function DashboardShell({
               type="button"
               onClick={() => handleNavClick(item.id)}
               aria-current={active ? 'page' : undefined}
-              className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+              className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm font-medium transition ${
                 active
                   ? 'bg-slate-900 text-white shadow-2xs'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
               }`}
             >
-              <span className="flex items-center gap-3">
+              <span className="flex items-center gap-2.5">
                 {item.icon}
                 {item.label}
               </span>
-              {item.id === 'keys' && (
+              {item.id === 'forms' && (
                 <span
                   className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] ${
                     active
@@ -198,30 +302,106 @@ export function DashboardShell({
         })}
       </nav>
 
+      {/* Bottom utility links */}
+      <div className="border-t border-slate-200 px-3 py-2.5">
+        <a
+          href={`${SITE_URL}/changelog`}
+          target="_blank"
+          rel="noreferrer"
+          className="flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+        >
+          <svg
+            aria-hidden="true"
+            className="h-3.5 w-3.5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="m3 11 18-5v12L3 14v-3z" />
+            <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
+          </svg>
+          What&apos;s new
+        </a>
+        <a
+          href={`${SITE_URL}/docs`}
+          target="_blank"
+          rel="noreferrer"
+          className="flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+        >
+          <svg
+            aria-hidden="true"
+            className="h-3.5 w-3.5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+          </svg>
+          Docs
+        </a>
+        <a
+          href={`${SITE_URL}/feedback`}
+          target="_blank"
+          rel="noreferrer"
+          className="flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+        >
+          <svg
+            aria-hidden="true"
+            className="h-3.5 w-3.5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+          </svg>
+          Feedback
+        </a>
+      </div>
+
+      {/* Bottom user footer */}
       <div className="border-t border-slate-200 p-3">
-        <div className="rounded-xl border border-slate-200/80 bg-slate-50 p-3">
-          <div className="flex items-center gap-2">
-            <span
-              className={`h-2 w-2 shrink-0 rounded-full ${
-                user.email_verified ? 'bg-emerald-500' : 'bg-amber-500'
-              }`}
-              title={user.email_verified ? 'Verified' : 'Unverified'}
-            />
-            <p className="truncate text-xs font-medium text-slate-800">
-              {user.email}
-            </p>
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50 p-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">
+              {userInitial}
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-xs font-medium text-slate-900">
+                {user.email}
+              </p>
+              <div className="mt-0.5 flex items-center gap-1.5">
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    user.email_verified ? 'bg-emerald-500' : 'bg-amber-500'
+                  }`}
+                />
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                  {user.plan} plan
+                </span>
+              </div>
+            </div>
           </div>
-          <p className="mt-1 text-[11px] text-slate-500">
-            {user.email_verified ? 'Email verified' : 'Verification pending'}
-          </p>
+
           <button
             type="button"
             onClick={onLogout}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+            title="Sign out"
+            aria-label="Sign out"
+            className="shrink-0 rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-900"
           >
             <svg
               aria-hidden="true"
-              className="h-3.5 w-3.5"
+              className="h-4 w-4"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -233,7 +413,6 @@ export function DashboardShell({
               <polyline points="16 17 21 12 16 7" />
               <line x1="21" x2="9" y1="12" y2="12" />
             </svg>
-            Sign out
           </button>
         </div>
       </div>
@@ -287,21 +466,23 @@ export function DashboardShell({
             </button>
 
             <div className="min-w-0">
-              <h1 className="truncate text-base font-bold tracking-tight text-slate-900 sm:text-lg">
-                {headerInfo.title}
-              </h1>
-              <p className="hidden truncate text-xs text-slate-500 sm:block">
-                {headerInfo.subtitle}
-              </p>
+              <div className="flex items-baseline gap-2.5">
+                <h1 className="truncate text-base font-bold tracking-tight text-slate-900">
+                  {headerInfo.title}
+                </h1>
+                <p className="hidden truncate text-xs text-slate-500 md:block">
+                  {headerInfo.subtitle}
+                </p>
+              </div>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2">
             {!user.email_verified && (
               <button
                 type="button"
-                onClick={() => onSelectSection('settings')}
-                className="hidden items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-800 transition hover:bg-amber-100 sm:inline-flex"
+                onClick={() => onSelectSection('account')}
+                className="hidden items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 sm:inline-flex"
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                 Unverified
@@ -352,13 +533,19 @@ export function DashboardShell({
                 <path d="M5 12h14" />
                 <path d="M12 5v14" />
               </svg>
-              <span className="hidden sm:inline">New Access Key</span>
-              <span className="sm:hidden">New Key</span>
+              <span className="hidden sm:inline">New Form</span>
+              <span className="sm:hidden">New</span>
             </button>
           </div>
         </header>
 
-        <main className="w-full flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main
+          className={
+            flush
+              ? 'flex w-full flex-1 flex-col'
+              : 'w-full flex-1 px-4 py-6 sm:px-6 lg:px-8'
+          }
+        >
           {children}
         </main>
       </div>

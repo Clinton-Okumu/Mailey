@@ -1,4 +1,3 @@
-import { MaileyLogo } from './MaileyLogo'
 import { ModalDialog } from './ModalDialog'
 
 interface WelcomeModalProps {
@@ -9,9 +8,9 @@ interface WelcomeModalProps {
 
 const tourItems = [
   {
-    title: 'Overview',
+    title: 'Inbox',
     description:
-      'See active endpoints, monthly submission usage, and your verified recipient inbox at a glance.',
+      'Your stateless delivery hub. Test your starter endpoint and monitor monthly submissions routed straight to your email.',
     icon: (
       <svg
         aria-hidden="true"
@@ -23,18 +22,81 @@ const tourItems = [
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        <rect width="7" height="9" x="3" y="3" rx="1" />
-        <rect width="7" height="5" x="14" y="3" rx="1" />
-        <rect width="7" height="9" x="14" y="12" rx="1" />
-        <rect width="7" height="5" x="3" y="16" rx="1" />
+        <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
+        <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
       </svg>
     ),
   },
   {
-    title: 'Access Keys',
+    title: 'Forms',
     hasAction: true,
     description:
-      'to get your public ml_live_ key. Domain locks, pause controls, and optional AI spam triage all live here.',
+      'to get your ml_live_ key. Domain locks, pause toggles, HTML snippets, and AI spam triage all live per form.',
+    icon: (
+      <svg
+        aria-hidden="true"
+        className="h-4 w-4 text-slate-900"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <rect width="7" height="7" x="3" y="3" rx="1" />
+        <rect width="7" height="7" x="14" y="3" rx="1" />
+        <rect width="7" height="7" x="14" y="14" rx="1" />
+        <rect width="7" height="7" x="3" y="14" rx="1" />
+      </svg>
+    ),
+  },
+  {
+    title: 'Leads & Workspace',
+    description:
+      'Enable fail-open AI lead tagging with mailto: reply drafts, review allowed domains, and track monthly capacity.',
+    icon: (
+      <svg
+        aria-hidden="true"
+        className="h-4 w-4 text-slate-900"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+        <circle cx="9" cy="7" r="4" />
+        <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+      </svg>
+    ),
+  },
+  {
+    title: 'Account',
+    description:
+      'Check email verification status, resend your verification link, and manage your session.',
+    icon: (
+      <svg
+        aria-hidden="true"
+        className="h-4 w-4 text-slate-900"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <circle cx="12" cy="12" r="10" />
+        <circle cx="12" cy="10" r="3" />
+        <path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662" />
+      </svg>
+    ),
+  },
+  {
+    title: 'Agent access',
+    description:
+      'Connect Cursor, Claude Code, Windsurf, or Gemini CLI with Mailey’s /llms.txt integration prompt.',
     icon: (
       <svg
         aria-hidden="true"
@@ -52,46 +114,6 @@ const tourItems = [
       </svg>
     ),
   },
-  {
-    title: 'Quickstart',
-    description:
-      'Grab copy-paste HTML <form> and fetch() snippets pre-filled with your key, plus magic field docs.',
-    icon: (
-      <svg
-        aria-hidden="true"
-        className="h-4 w-4 text-slate-900"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <polyline points="4 17 10 11 4 5" />
-        <line x1="12" x2="20" y1="19" y2="19" />
-      </svg>
-    ),
-  },
-  {
-    title: 'Settings',
-    description:
-      'Check email verification status, resend your verification link, and review your free-tier limits.',
-    icon: (
-      <svg
-        aria-hidden="true"
-        className="h-4 w-4 text-slate-900"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
-        <circle cx="12" cy="12" r="3" />
-      </svg>
-    ),
-  },
 ]
 
 export function WelcomeModal({
@@ -105,20 +127,9 @@ export function WelcomeModal({
       onClose={onClose}
       maxWidthClass="max-w-lg"
       title="Welcome to Mailey"
-      description="You're all set. Here's a quick tour of the four sections in your dashboard."
+      description="You're all set. Here's a quick tour of the sections in Mailey."
     >
       <div className="space-y-3">
-        <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
-          <MaileyLogo className="h-7 w-7 shrink-0" />
-          <p className="text-xs leading-relaxed text-slate-600">
-            <strong className="font-semibold text-slate-900">
-              Stateless by design:
-            </strong>{' '}
-            form submissions are formatted and delivered straight to your inbox
-            — never stored in a database.
-          </p>
-        </div>
-
         <ul className="space-y-2.5">
           {tourItems.map((item) => (
             <li
@@ -139,7 +150,7 @@ export function WelcomeModal({
                         onClick={onCreateFirstKey}
                         className="font-semibold text-slate-900 underline decoration-slate-400 underline-offset-2 hover:decoration-slate-900"
                       >
-                        create your first access key
+                        create a new form
                       </button>{' '}
                       {item.description}
                     </>
@@ -152,14 +163,23 @@ export function WelcomeModal({
           ))}
         </ul>
 
-        <div className="flex items-center justify-between gap-3 pt-2">
-          <p className="text-xs text-slate-500">
-            Verify your email first to start receiving submissions.
-          </p>
+        <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
+          Press{' '}
+          <kbd className="rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-800">
+            ⌘ K
+          </kbd>{' '}
+          /{' '}
+          <kbd className="rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-800">
+            Ctrl K
+          </kbd>{' '}
+          anywhere to jump straight to any form, setting, or page.
+        </div>
+
+        <div className="flex items-center justify-end pt-1">
           <button
             type="button"
             onClick={onClose}
-            className="shrink-0 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white shadow-2xs transition hover:bg-slate-800"
+            className="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white shadow-2xs transition hover:bg-slate-800"
           >
             Let&apos;s go
           </button>
