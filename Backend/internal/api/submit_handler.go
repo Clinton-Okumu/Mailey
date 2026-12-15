@@ -1,0 +1,400 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"mime"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/Clinton-Okumu/Mailey/Backend/internal/ai"
+	"github.com/Clinton-Okumu/Mailey/Backend/internal/mailer"
+	"github.com/Clinton-Okumu/Mailey/Backend/internal/middleware"
+	"github.com/Clinton-Okumu/Mailey/Backend/internal/store"
+	"github.com/Clinton-Okumu/Mailey/Backend/internal/utils"
+)
+
+const maxSubmissionBodyBytes = 128 * 1024 // 128 KB
+
+var reservedFields = map[string]struct{}{
+	"accesskey":  {},
+	"subject":    {},
+	"redirectto": {},
+	"honeypot":   {},
+	"_gotcha":    {},
+	"replyto":    {},
+}
+
+type SubmitHandler struct {
+	keys       store.KeyStore
+	mailer     mailer.MailProvider
+	classifier ai.Classifier
+	keyLimiter *middleware.KeyedRateLimiter
+	logger     *slog.Logger
+}
+
+func NewSubmitHandler(
+	keys store.KeyStore,
+	mailProvider mailer.MailProvider,
+	classifier ai.Classifier,
+	keyLimiter *middleware.KeyedRateLimiter,
+	logger *slog.Logger,
+) *SubmitHandler {
+	if classifier == nil {
+		classifier = ai.NoopClassifier{}
+	}
+	return &SubmitHandler{
+		keys:       keys,
+		mailer:     mailProvider,
+		classifier: classifier,
+		keyLimiter: keyLimiter,
+		logger:     logger,
+	}
+}
+
+// HandleSubmit executes the 10-step Mailey POST /submit pipeline.
+func (h *SubmitHandler) HandleSubmit(w http.ResponseWriter, r *http.Request) {
+	// 1. Body Size Cap & Payload Parsing
+	r.Body = http.MaxBytesReader(w, r.Body, maxSubmissionBodyBytes)
+	payload, err := parseSubmissionPayload(r)
+	if err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			utils.WriteSubmissionError(w, r, http.StatusRequestEntityTooLarge, "Submission payload exceeds the 128 KB limit.")
+			return
+		}
+		utils.WriteSubmissionError(w, r, http.StatusBadRequest, "Unable to parse form payload.")
+		return
+	}
+
+	// 2. Honeypot Check (silently succeed without touching DB or Resend quota)
+	if strings.TrimSpace(getFieldFold(payload, "honeypot")) != "" ||
+		strings.TrimSpace(getFieldFold(payload, "_gotcha")) != "" {
+		h.respondSuccess(w, r, "")
+		return
+	}
+
+	// 3. Key & Verification Check
+	accessKey := strings.TrimSpace(getFieldFold(payload, "accessKey"))
+	if accessKey == "" {
+		utils.WriteSubmissionError(w, r, http.StatusBadRequest, "Missing accessKey field.")
+		return
+	}
+
+	if h.keyLimiter != nil && !h.keyLimiter.Allow(accessKey) {
+		w.Header().Set("Retry-After", "60")
+		utils.WriteSubmissionError(w, r, http.StatusTooManyRequests, "Rate limit exceeded for this form. Please try again shortly.")
+		return
+	}
+
+	keyRecord, err := h.keys.GetKeyForSubmission(r.Context(), accessKey)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			utils.WriteSubmissionError(w, r, http.StatusUnauthorized, "Invalid accessKey.")
+			return
+		}
+		h.logger.Error("lookup access key failed", "error", err)
+		utils.WriteSubmissionError(w, r, http.StatusInternalServerError, "Could not process submission.")
+		return
+	}
+
+	if !keyRecord.IsActive {
+		utils.WriteSubmissionError(w, r, http.StatusForbidden, "This access key is currently disabled.")
+		return
+	}
+	if !keyRecord.OwnerEmailVerified {
+		utils.WriteSubmissionError(w, r, http.StatusForbidden, "Form owner email is not verified yet.")
+		return
+	}
+
+	// 4. Domain Lock Check
+	sourceHost := extractRequestHost(r)
+	if len(keyRecord.AllowedDomains) > 0 && !utils.DomainAllowed(sourceHost, keyRecord.AllowedDomains) {
+		utils.WriteSubmissionError(w, r, http.StatusForbidden, "Submissions from this domain are not allowed.")
+		return
+	}
+
+	// 5. Quota Pre-Check & Lazy 30-Day Reset
+	if time.Since(keyRecord.LastResetAt) >= 30*24*time.Hour {
+		reset, err := h.keys.ResetQuotaIfExpired(r.Context(), keyRecord.ID)
+		if err != nil {
+			h.logger.Error("reset expired quota failed", "key_id", keyRecord.ID, "error", err)
+			utils.WriteSubmissionError(w, r, http.StatusInternalServerError, "Could not process submission.")
+			return
+		}
+		if reset {
+			keyRecord.MonthlyCount = 0
+		}
+	}
+	if keyRecord.MonthlyCount >= keyRecord.MonthlyLimit {
+		utils.WriteSubmissionError(w, r, http.StatusTooManyRequests, "Monthly submission quota reached for this form.")
+		return
+	}
+
+	// 6. Reserved Magic Fields & Validation
+	subject := strings.TrimSpace(getFieldFold(payload, "subject"))
+	if subject == "" {
+		subject = "New submission from " + keyRecord.Label
+	}
+	subject = sanitizeSingleLine(subject)
+
+	var validatedRedirect string
+	if rawRedirect := strings.TrimSpace(getFieldFold(payload, "redirectTo")); rawRedirect != "" {
+		validatedRedirect, err = utils.ValidateRedirectURL(rawRedirect, keyRecord.AllowedDomains)
+		if err != nil {
+			utils.WriteSubmissionError(w, r, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+
+	// 7. Reply-To Extraction (validated single email, no CR/LF)
+	var replyTo string
+	if candidate := strings.TrimSpace(getFieldFold(payload, "replyTo")); candidate != "" {
+		if normalized, err := utils.NormalizeEmail(candidate); err == nil {
+			replyTo = normalized
+		}
+	}
+	if replyTo == "" {
+		if candidate := strings.TrimSpace(getFieldFold(payload, "email")); candidate != "" {
+			if normalized, err := utils.NormalizeEmail(candidate); err == nil {
+				replyTo = normalized
+			}
+		}
+	}
+
+	// Collect non-reserved fields in deterministic order.
+	fields := extractDisplayFields(payload)
+	if len(fields) == 0 {
+		utils.WriteSubmissionError(w, r, http.StatusBadRequest, "Submission contains no form fields.")
+		return
+	}
+
+	// 8. Optional AI Triage (Opt-In, Fail-Open, 1.5s timeout)
+	var intentBadge, replyDraft string
+	if keyRecord.AIEnabled {
+		aiFields := make([]ai.Field, len(fields))
+		for i, f := range fields {
+			aiFields[i] = ai.Field{Name: f.Name, Value: f.Value}
+		}
+		classification, aiErr := h.classifier.Classify(r.Context(), subject, aiFields)
+		if aiErr != nil {
+			// Fail-open: log and continue standard delivery.
+			h.logger.Warn("ai triage failed or timed out; falling back to standard delivery", "key_id", keyRecord.ID, "error", aiErr)
+		} else {
+			if classification.IsSpam {
+				// Drop confirmed spam silently without burning quota.
+				h.logger.Info("ai triage dropped spam submission", "key_id", keyRecord.ID)
+				h.respondSuccess(w, r, validatedRedirect)
+				return
+			}
+			if classification.IntentTag != "" {
+				intentBadge = classification.IntentTag
+				subject = fmt.Sprintf("[%s] %s", classification.IntentTag, subject)
+			}
+			replyDraft = classification.ReplyDraft
+		}
+	}
+
+	htmlBody, textBody, err := mailer.RenderSubmissionEmail(mailer.SubmissionTemplateData{
+		FormLabel:   keyRecord.Label,
+		Subject:     subject,
+		Fields:      fields,
+		ReplyTo:     replyTo,
+		ReplyDraft:  replyDraft,
+		SourceHost:  sourceHost,
+		IntentBadge: intentBadge,
+	})
+	if err != nil {
+		h.logger.Error("render submission email failed", "key_id", keyRecord.ID, "error", err)
+		utils.WriteSubmissionError(w, r, http.StatusInternalServerError, "Failed to format email.")
+		return
+	}
+
+	// 9. Atomic Quota Commit & Dispatch
+	committed, err := h.keys.IncrementQuota(r.Context(), keyRecord.ID)
+	if err != nil {
+		h.logger.Error("increment quota failed", "key_id", keyRecord.ID, "error", err)
+		utils.WriteSubmissionError(w, r, http.StatusInternalServerError, "Could not process submission.")
+		return
+	}
+	if !committed {
+		utils.WriteSubmissionError(w, r, http.StatusTooManyRequests, "Monthly submission quota reached for this form.")
+		return
+	}
+
+	err = h.mailer.Send(r.Context(), mailer.EmailMessage{
+		To:      keyRecord.RecipientEmail,
+		ReplyTo: replyTo,
+		Subject: subject,
+		HTML:    htmlBody,
+		Text:    textBody,
+	})
+	if err != nil {
+		h.logger.Error("mail dispatch failed; rolling back quota", "key_id", keyRecord.ID, "error", err)
+		rbCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		_ = h.keys.DecrementQuota(rbCtx, keyRecord.ID)
+		cancel()
+		utils.WriteSubmissionError(w, r, http.StatusBadGateway, "Unable to deliver submission right now. Please try again.")
+		return
+	}
+
+	// 10. Respond
+	h.respondSuccess(w, r, validatedRedirect)
+}
+
+func (h *SubmitHandler) respondSuccess(w http.ResponseWriter, r *http.Request, redirectTo string) {
+	if utils.WantsJSON(r) {
+		_ = utils.WriteJSON(w, http.StatusOK, utils.Envelope{
+			"success": true,
+			"message": "Form submitted successfully.",
+		})
+		return
+	}
+	if redirectTo != "" {
+		http.Redirect(w, r, redirectTo, http.StatusFound)
+		return
+	}
+	http.Redirect(w, r, "/success", http.StatusFound)
+}
+
+// HandleSuccessPage renders Mailey's hosted /success confirmation page.
+func (h *SubmitHandler) HandleSuccessPage(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Submission Received — Mailey</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #0f172a; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 16px; }
+    .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; max-width: 440px; width: 100%; padding: 36px 32px; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05); text-align: center; }
+    .badge { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 999px; background: #dcfce7; color: #15803d; font-size: 24px; margin-bottom: 16px; }
+    h1 { font-size: 22px; margin: 0 0 10px; }
+    p { font-size: 15px; line-height: 1.5; color: #475569; margin: 0 0 24px; }
+    a { display: inline-block; background: #0f172a; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 8px; font-size: 14px; font-weight: 500; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">&#10003;</div>
+    <h1>Thank you!</h1>
+    <p>Your form submission has been received.</p>
+    <a href="javascript:history.back()">Return to previous page</a>
+  </div>
+</body>
+</html>`))
+}
+
+func parseSubmissionPayload(r *http.Request) (map[string]string, error) {
+	ct := r.Header.Get("Content-Type")
+	mediaType, _, _ := mime.ParseMediaType(ct)
+
+	out := make(map[string]string)
+
+	switch mediaType {
+	case "application/json":
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			return nil, err
+		}
+		var obj map[string]any
+		if err := json.Unmarshal(raw, &obj); err != nil {
+			return nil, err
+		}
+		for k, v := range obj {
+			if v == nil {
+				continue
+			}
+			switch val := v.(type) {
+			case string:
+				out[k] = val
+			case float64, bool:
+				out[k] = fmt.Sprintf("%v", val)
+			default:
+				b, _ := json.Marshal(val)
+				out[k] = string(b)
+			}
+		}
+		return out, nil
+
+	case "multipart/form-data":
+		if err := r.ParseMultipartForm(maxSubmissionBodyBytes); err != nil {
+			return nil, err
+		}
+		for k, vals := range r.MultipartForm.Value {
+			out[k] = strings.Join(vals, ", ")
+		}
+		return out, nil
+
+	default:
+		// application/x-www-form-urlencoded or missing Content-Type
+		if err := r.ParseForm(); err != nil {
+			return nil, err
+		}
+		for k, vals := range r.PostForm {
+			out[k] = strings.Join(vals, ", ")
+		}
+		return out, nil
+	}
+}
+
+func getFieldFold(payload map[string]string, target string) string {
+	if v, ok := payload[target]; ok {
+		return v
+	}
+	for k, v := range payload {
+		if strings.EqualFold(k, target) {
+			return v
+		}
+	}
+	return ""
+}
+
+func extractDisplayFields(payload map[string]string) []mailer.FormField {
+	keys := make([]string, 0, len(payload))
+	for k := range payload {
+		if _, isReserved := reservedFields[strings.ToLower(strings.TrimSpace(k))]; isReserved {
+			continue
+		}
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	fields := make([]mailer.FormField, 0, len(keys))
+	for _, k := range keys {
+		fields = append(fields, mailer.FormField{
+			Name:  k,
+			Value: payload[k],
+		})
+	}
+	return fields
+}
+
+func extractRequestHost(r *http.Request) string {
+	if origin := r.Header.Get("Origin"); origin != "" {
+		if h := utils.ExtractHostname(origin); h != "" {
+			return h
+		}
+	}
+	if referer := r.Header.Get("Referer"); referer != "" {
+		return utils.ExtractHostname(referer)
+	}
+	return ""
+}
+
+func sanitizeSingleLine(s string) string {
+	s = strings.ReplaceAll(s, "\r", " ")
+	s = strings.ReplaceAll(s, "\n", " ")
+	if len(s) > 200 {
+		return s[:200]
+	}
+	return s
+}

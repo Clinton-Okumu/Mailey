@@ -1,0 +1,280 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Clinton-Okumu/Mailey/Backend/internal/ai"
+	"github.com/Clinton-Okumu/Mailey/Backend/internal/mailer"
+	"github.com/Clinton-Okumu/Mailey/Backend/internal/store"
+)
+
+type mockKeyStore struct {
+	key             *store.AccessKeyWithOwner
+	lookupCalls     int
+	incrementCalls  int
+	decrementCalls  int
+	resetCalls      int
+	allowIncrement  bool
+}
+
+func (m *mockKeyStore) CreateKey(context.Context, *store.AccessKey) error                     { return nil }
+func (m *mockKeyStore) ListKeysByUser(context.Context, string) ([]*store.AccessKey, error)    { return nil, nil }
+func (m *mockKeyStore) GetKeyByID(context.Context, string, string) (*store.AccessKey, error)  { return nil, nil }
+func (m *mockKeyStore) UpdateKey(context.Context, string, string, store.KeyUpdate) (*store.AccessKey, error) {
+	return nil, nil
+}
+func (m *mockKeyStore) DeleteKey(context.Context, string, string) error { return nil }
+func (m *mockKeyStore) GetKeyForSubmission(_ context.Context, publicKey string) (*store.AccessKeyWithOwner, error) {
+	m.lookupCalls++
+	if m.key == nil || m.key.PublicKey != publicKey {
+		return nil, store.ErrNotFound
+	}
+	copyKey := *m.key
+	return &copyKey, nil
+}
+func (m *mockKeyStore) ResetQuotaIfExpired(context.Context, string) (bool, error) {
+	m.resetCalls++
+	if m.key != nil {
+		m.key.MonthlyCount = 0
+	}
+	return true, nil
+}
+func (m *mockKeyStore) IncrementQuota(context.Context, string) (bool, error) {
+	m.incrementCalls++
+	if !m.allowIncrement {
+		return false, nil
+	}
+	if m.key != nil {
+		m.key.MonthlyCount++
+	}
+	return true, nil
+}
+func (m *mockKeyStore) DecrementQuota(context.Context, string) error {
+	m.decrementCalls++
+	if m.key != nil && m.key.MonthlyCount > 0 {
+		m.key.MonthlyCount--
+	}
+	return nil
+}
+
+type mockMailer struct {
+	sent []mailer.EmailMessage
+	err  error
+}
+
+func (m *mockMailer) Send(_ context.Context, msg mailer.EmailMessage) error {
+	if m.err != nil {
+		return m.err
+	}
+	m.sent = append(m.sent, msg)
+	return nil
+}
+
+type mockClassifier struct {
+	res ai.Classification
+	err error
+}
+
+func (m *mockClassifier) Classify(context.Context, string, []ai.Field) (ai.Classification, error) {
+	return m.res, m.err
+}
+
+func discardLogger() *slog.Logger {
+	return slog.New(slog.NewTextHandler(io.Discard, nil))
+}
+
+func baseKey() *store.AccessKeyWithOwner {
+	return &store.AccessKeyWithOwner{
+		AccessKey: store.AccessKey{
+			ID:             "key-1",
+			UserID:         "user-1",
+			Label:          "Portfolio Contact",
+			PublicKey:      "ml_live_test123",
+			RecipientEmail: "owner@example.com",
+			AllowedDomains: []string{"example.com", "*.example.org"},
+			MonthlyCount:   0,
+			MonthlyLimit:   250,
+			LastResetAt:    time.Now(),
+			IsActive:       true,
+		},
+		OwnerEmailVerified: true,
+		OwnerPlan:          "free",
+	}
+}
+
+func TestSubmitHoneypotSilentlySucceeds(t *testing.T) {
+	ks := &mockKeyStore{key: baseKey(), allowIncrement: true}
+	mp := &mockMailer{}
+	h := NewSubmitHandler(ks, mp, nil, nil, discardLogger())
+
+	body := `{"accessKey":"ml_live_test123","honeypot":"i am a bot","message":"buy now"}`
+	req := httptest.NewRequest(http.MethodPost, "/submit", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+
+	rec := httptest.NewRecorder()
+	h.HandleSubmit(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	if ks.lookupCalls != 0 || ks.incrementCalls != 0 || len(mp.sent) != 0 {
+		t.Fatalf("honeypot should not touch DB or mailer (lookup=%d inc=%d sent=%d)", ks.lookupCalls, ks.incrementCalls, len(mp.sent))
+	}
+}
+
+func TestSubmitRejectsUnverifiedOwner(t *testing.T) {
+	k := baseKey()
+	k.OwnerEmailVerified = false
+	ks := &mockKeyStore{key: k, allowIncrement: true}
+	mp := &mockMailer{}
+	h := NewSubmitHandler(ks, mp, nil, nil, discardLogger())
+
+	body := `{"accessKey":"ml_live_test123","email":"visitor@site.com","message":"hello"}`
+	req := httptest.NewRequest(http.MethodPost, "/submit", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Origin", "https://example.com")
+
+	rec := httptest.NewRecorder()
+	h.HandleSubmit(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d", rec.Code)
+	}
+	if len(mp.sent) != 0 {
+		t.Fatalf("expected 0 emails sent, got %d", len(mp.sent))
+	}
+}
+
+func TestSubmitDomainLockAndOpenRedirectProtection(t *testing.T) {
+	ks := &mockKeyStore{key: baseKey(), allowIncrement: true}
+	mp := &mockMailer{}
+	h := NewSubmitHandler(ks, mp, nil, nil, discardLogger())
+
+	// Disallowed Origin -> 403
+	req := httptest.NewRequest(http.MethodPost, "/submit", strings.NewReader(`{"accessKey":"ml_live_test123","message":"hi"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Origin", "https://evil.com")
+	rec := httptest.NewRecorder()
+	h.HandleSubmit(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for disallowed domain, got %d", rec.Code)
+	}
+
+	// Allowed Origin but foreign redirectTo -> 400
+	req2 := httptest.NewRequest(http.MethodPost, "/submit", strings.NewReader(`{"accessKey":"ml_live_test123","redirectTo":"https://phishing.com/steal","message":"hi"}`))
+	req2.Header.Set("Content-Type", "application/json")
+	req2.Header.Set("Accept", "application/json")
+	req2.Header.Set("Origin", "https://sub.example.org")
+	rec2 := httptest.NewRecorder()
+	h.HandleSubmit(rec2, req2)
+	if rec2.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for open redirect, got %d", rec2.Code)
+	}
+}
+
+func TestSubmitHappyPathEscapesHTMLAndSetsReplyTo(t *testing.T) {
+	ks := &mockKeyStore{key: baseKey(), allowIncrement: true}
+	mp := &mockMailer{}
+	h := NewSubmitHandler(ks, mp, nil, nil, discardLogger())
+
+	form := url.Values{}
+	form.Set("accessKey", "ml_live_test123")
+	form.Set("subject", "Project Inquiry")
+	form.Set("email", "Alice@Example.com")
+	form.Set("message", `<script>alert("xss")</script>`)
+	form.Set("redirectTo", "https://example.com/thanks")
+
+	req := httptest.NewRequest(http.MethodPost, "/submit", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", "https://example.com")
+
+	rec := httptest.NewRecorder()
+	h.HandleSubmit(rec, req)
+
+	if rec.Code != http.StatusFound {
+		t.Fatalf("expected 302 redirect, got %d", rec.Code)
+	}
+	if loc := rec.Header().Get("Location"); loc != "https://example.com/thanks" {
+		t.Fatalf("unexpected redirect location: %q", loc)
+	}
+	if len(mp.sent) != 1 {
+		t.Fatalf("expected 1 email sent, got %d", len(mp.sent))
+	}
+	msg := mp.sent[0]
+	if msg.ReplyTo != "alice@example.com" {
+		t.Fatalf("expected reply-to alice@example.com, got %q", msg.ReplyTo)
+	}
+	if strings.Contains(msg.HTML, "<script>") {
+		t.Fatalf("expected HTML to be escaped, got unescaped script tag")
+	}
+	if strings.Contains(msg.HTML, "ml_live_test123") {
+		t.Fatalf("expected reserved field accessKey to be excluded from email body")
+	}
+}
+
+func TestSubmitAISpamDropsWithoutBurningQuota(t *testing.T) {
+	k := baseKey()
+	k.AIEnabled = true
+	ks := &mockKeyStore{key: k, allowIncrement: true}
+	mp := &mockMailer{}
+	cl := &mockClassifier{res: ai.Classification{IsSpam: true}}
+	h := NewSubmitHandler(ks, mp, cl, nil, discardLogger())
+
+	body := bytes.NewBufferString(`{"accessKey":"ml_live_test123","message":"free crypto signals"}`)
+	req := httptest.NewRequest(http.MethodPost, "/submit", body)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Origin", "https://example.com")
+
+	rec := httptest.NewRecorder()
+	h.HandleSubmit(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on silent spam drop, got %d", rec.Code)
+	}
+	if ks.incrementCalls != 0 || len(mp.sent) != 0 {
+		t.Fatalf("spam drop should not increment quota or send email (inc=%d sent=%d)", ks.incrementCalls, len(mp.sent))
+	}
+}
+
+func TestSubmitAIFailOpenAndMailerRollback(t *testing.T) {
+	k := baseKey()
+	k.AIEnabled = true
+	ks := &mockKeyStore{key: k, allowIncrement: true}
+	mp := &mockMailer{err: errors.New("resend 503")}
+	cl := &mockClassifier{err: context.DeadlineExceeded}
+	h := NewSubmitHandler(ks, mp, cl, nil, discardLogger())
+
+	payload, _ := json.Marshal(map[string]string{
+		"accessKey": "ml_live_test123",
+		"message":   "real customer message",
+	})
+	req := httptest.NewRequest(http.MethodPost, "/submit", bytes.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Origin", "https://example.com")
+
+	rec := httptest.NewRecorder()
+	h.HandleSubmit(rec, req)
+
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502 when mailer fails, got %d", rec.Code)
+	}
+	if ks.incrementCalls != 1 || ks.decrementCalls != 1 {
+		t.Fatalf("expected 1 increment and 1 rollback decrement, got inc=%d dec=%d", ks.incrementCalls, ks.decrementCalls)
+	}
+}

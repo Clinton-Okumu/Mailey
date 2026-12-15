@@ -1,0 +1,146 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/Clinton-Okumu/Mailey/Backend/internal/ai"
+	"github.com/Clinton-Okumu/Mailey/Backend/internal/api"
+	"github.com/Clinton-Okumu/Mailey/Backend/internal/mailer"
+	"github.com/Clinton-Okumu/Mailey/Backend/internal/middleware"
+	"github.com/Clinton-Okumu/Mailey/Backend/internal/store"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/time/rate"
+)
+
+type Config struct {
+	Port               string
+	Env                string
+	DatabaseURL        string
+	JWTSecret          string
+	ResendAPIKey       string
+	MailFrom           string
+	APIURL             string
+	AppURL             string
+	CORSAllowedOrigins []string
+	GeminiAPIKey       string
+	GeminiModel        string
+}
+
+type Application struct {
+	Config        Config
+	Logger        *slog.Logger
+	DB            *pgxpool.Pool
+	AuthHandler   *api.AuthHandler
+	KeyHandler    *api.KeyHandler
+	SubmitHandler *api.SubmitHandler
+	AuthMW        *middleware.AuthMiddleware
+	IPLimiter     *middleware.KeyedRateLimiter
+	KeyLimiter    *middleware.KeyedRateLimiter
+}
+
+func LoadConfig() (Config, error) {
+	cfg := Config{
+		Port:         envOrDefault("PORT", "8080"),
+		Env:          envOrDefault("ENV", "development"),
+		DatabaseURL:  strings.TrimSpace(os.Getenv("DATABASE_URL")),
+		JWTSecret:    strings.TrimSpace(os.Getenv("JWT_SECRET")),
+		ResendAPIKey: strings.TrimSpace(os.Getenv("RESEND_API_KEY")),
+		MailFrom:     envOrDefault("MAIL_FROM", "Mailey <forms@mailey.dev>"),
+		APIURL:       envOrDefault("API_URL", "http://localhost:8080"),
+		AppURL:       envOrDefault("APP_URL", "http://localhost:5173"),
+		GeminiAPIKey: strings.TrimSpace(os.Getenv("GEMINI_API_KEY")),
+		GeminiModel:  envOrDefault("GEMINI_MODEL", "gemini-2.0-flash"),
+	}
+
+	if cfg.DatabaseURL == "" {
+		return cfg, errors.New("DATABASE_URL is required")
+	}
+
+	if cfg.JWTSecret == "" {
+		if cfg.Env == "production" {
+			return cfg, errors.New("JWT_SECRET is required in production")
+		}
+		cfg.JWTSecret = "mailey-dev-secret-change-in-production"
+	}
+
+	rawOrigins := strings.TrimSpace(os.Getenv("CORS_ALLOWED_ORIGINS"))
+	if rawOrigins == "" {
+		cfg.CORSAllowedOrigins = []string{cfg.AppURL}
+	} else {
+		for _, o := range strings.Split(rawOrigins, ",") {
+			if trimmed := strings.TrimSpace(o); trimmed != "" {
+				cfg.CORSAllowedOrigins = append(cfg.CORSAllowedOrigins, trimmed)
+			}
+		}
+	}
+
+	return cfg, nil
+}
+
+// NewApplication initializes DB, migrations, stores, mailer, AI classifier, rate limiters, and handlers.
+func NewApplication(ctx context.Context, cfg Config, logger *slog.Logger) (*Application, error) {
+	db, err := store.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("connect database: %w", err)
+	}
+
+	if err := store.Migrate(ctx, db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate database: %w", err)
+	}
+
+	userStore := store.NewPostgresUserStore(db)
+	keyStore := store.NewPostgresKeyStore(db)
+
+	var mailProvider mailer.MailProvider
+	if cfg.ResendAPIKey != "" {
+		mailProvider = mailer.NewResendProvider(cfg.ResendAPIKey, cfg.MailFrom)
+	} else {
+		logger.Warn("RESEND_API_KEY is not set; using dev LogProvider")
+		mailProvider = &mailer.LogProvider{Logger: logger}
+	}
+
+	var classifier ai.Classifier = ai.NoopClassifier{}
+	if cfg.GeminiAPIKey != "" {
+		classifier = ai.NewGeminiClassifier(cfg.GeminiAPIKey, cfg.GeminiModel)
+	}
+
+	// Per-IP limiter: 10 requests/min (burst 10), evict stale entries after 15m.
+	ipLimiter := middleware.NewKeyedRateLimiter(ctx, rate.Every(6*time.Second), 10, 15*time.Minute)
+	// Per-key limiter: protects shared Resend 100/day free-tier cap (1 req / 15s, burst 5).
+	keyLimiter := middleware.NewKeyedRateLimiter(ctx, rate.Every(15*time.Second), 5, 30*time.Minute)
+
+	jwtSecret := []byte(cfg.JWTSecret)
+	secureCookie := cfg.Env == "production" || strings.HasPrefix(cfg.APIURL, "https://")
+
+	return &Application{
+		Config:        cfg,
+		Logger:        logger,
+		DB:            db,
+		AuthHandler:   api.NewAuthHandler(userStore, keyStore, mailProvider, jwtSecret, cfg.APIURL, cfg.AppURL, secureCookie, logger),
+		KeyHandler:    api.NewKeyHandler(keyStore, userStore, logger),
+		SubmitHandler: api.NewSubmitHandler(keyStore, mailProvider, classifier, keyLimiter, logger),
+		AuthMW:        middleware.NewAuthMiddleware(jwtSecret),
+		IPLimiter:     ipLimiter,
+		KeyLimiter:    keyLimiter,
+	}, nil
+}
+
+func (a *Application) Close() {
+	if a.DB != nil {
+		a.DB.Close()
+	}
+}
+
+func envOrDefault(key, fallback string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
+	}
+	return fallback
+}

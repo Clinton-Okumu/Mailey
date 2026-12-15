@@ -1,0 +1,53 @@
+package routes
+
+import (
+	"net/http"
+
+	"github.com/Clinton-Okumu/Mailey/Backend/internal/app"
+	"github.com/Clinton-Okumu/Mailey/Backend/internal/middleware"
+	"github.com/Clinton-Okumu/Mailey/Backend/internal/utils"
+)
+
+// SetupRoutes wires all public and authenticated HTTP routes onto a standard net/http ServeMux.
+func SetupRoutes(a *app.Application) http.Handler {
+	mux := http.NewServeMux()
+
+	// Health check
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		if a.DB != nil {
+			if err := a.DB.Ping(r.Context()); err != nil {
+				utils.WriteJSONError(w, http.StatusServiceUnavailable, "database unavailable")
+				return
+			}
+		}
+		_ = utils.WriteJSON(w, http.StatusOK, utils.Envelope{"status": "ok"})
+	})
+
+	// Public hosted success page
+	mux.HandleFunc("GET /success", a.SubmitHandler.HandleSuccessPage)
+
+	// Public form submission endpoint (permissive CORS + IP rate limit)
+	submitChain := middleware.PermissiveCORS(a.IPLimiter.LimitByIP(http.HandlerFunc(a.SubmitHandler.HandleSubmit)))
+	mux.Handle("POST /submit", submitChain)
+	mux.Handle("OPTIONS /submit", middleware.PermissiveCORS(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})))
+
+	// Dashboard / management API (/api/v1/*) with strict origin CORS
+	apiMux := http.NewServeMux()
+	apiMux.Handle("POST /api/v1/auth/register", a.IPLimiter.LimitByIP(http.HandlerFunc(a.AuthHandler.HandleRegister)))
+	apiMux.Handle("POST /api/v1/auth/login", a.IPLimiter.LimitByIP(http.HandlerFunc(a.AuthHandler.HandleLogin)))
+	apiMux.HandleFunc("POST /api/v1/auth/logout", a.AuthHandler.HandleLogout)
+	apiMux.HandleFunc("GET /api/v1/auth/verify", a.AuthHandler.HandleVerifyEmail)
+
+	apiMux.Handle("GET /api/v1/auth/me", a.AuthMW.RequireAuth(http.HandlerFunc(a.AuthHandler.HandleMe)))
+	apiMux.Handle("POST /api/v1/auth/resend-verification", a.AuthMW.RequireAuth(a.IPLimiter.LimitByIP(http.HandlerFunc(a.AuthHandler.HandleResendVerification))))
+
+	apiMux.Handle("GET /api/v1/keys", a.AuthMW.RequireAuth(http.HandlerFunc(a.KeyHandler.HandleListKeys)))
+	apiMux.Handle("POST /api/v1/keys", a.AuthMW.RequireAuth(http.HandlerFunc(a.KeyHandler.HandleCreateKey)))
+	apiMux.Handle("PATCH /api/v1/keys/{id}", a.AuthMW.RequireAuth(http.HandlerFunc(a.KeyHandler.HandleUpdateKey)))
+	apiMux.Handle("DELETE /api/v1/keys/{id}", a.AuthMW.RequireAuth(http.HandlerFunc(a.KeyHandler.HandleDeleteKey)))
+
+	strictCORS := middleware.StrictCORS(a.Config.CORSAllowedOrigins)
+	mux.Handle("/api/v1/", strictCORS(apiMux))
+
+	return mux
+}
