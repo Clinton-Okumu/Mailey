@@ -34,6 +34,9 @@ func (m *mockKeyStore) GetKeyByID(context.Context, string, string) (*store.Acces
 func (m *mockKeyStore) UpdateKey(context.Context, string, string, store.KeyUpdate) (*store.AccessKey, error) {
 	return nil, nil
 }
+func (m *mockKeyStore) RotatePublicKey(context.Context, string, string, string) (*store.AccessKey, error) {
+	return nil, nil
+}
 func (m *mockKeyStore) DeleteKey(context.Context, string, string) error { return nil }
 func (m *mockKeyStore) GetKeyForSubmission(_ context.Context, publicKey string) (*store.AccessKeyWithOwner, error) {
 	m.lookupCalls++
@@ -116,7 +119,7 @@ func baseKey() *store.AccessKeyWithOwner {
 func TestSubmitHoneypotSilentlySucceeds(t *testing.T) {
 	ks := &mockKeyStore{key: baseKey(), allowIncrement: true}
 	mp := &mockMailer{}
-	h := NewSubmitHandler(ks, mp, nil, nil, discardLogger())
+	h := NewSubmitHandler(ks, nil, nil, mp, nil, nil, discardLogger())
 
 	body := `{"accessKey":"ml_live_test123","honeypot":"i am a bot","message":"buy now"}`
 	req := httptest.NewRequest(http.MethodPost, "/submit", strings.NewReader(body))
@@ -139,7 +142,7 @@ func TestSubmitRejectsUnverifiedOwner(t *testing.T) {
 	k.OwnerEmailVerified = false
 	ks := &mockKeyStore{key: k, allowIncrement: true}
 	mp := &mockMailer{}
-	h := NewSubmitHandler(ks, mp, nil, nil, discardLogger())
+	h := NewSubmitHandler(ks, nil, nil, mp, nil, nil, discardLogger())
 
 	body := `{"accessKey":"ml_live_test123","email":"visitor@site.com","message":"hello"}`
 	req := httptest.NewRequest(http.MethodPost, "/submit", strings.NewReader(body))
@@ -161,7 +164,7 @@ func TestSubmitRejectsUnverifiedOwner(t *testing.T) {
 func TestSubmitDomainLockAndOpenRedirectProtection(t *testing.T) {
 	ks := &mockKeyStore{key: baseKey(), allowIncrement: true}
 	mp := &mockMailer{}
-	h := NewSubmitHandler(ks, mp, nil, nil, discardLogger())
+	h := NewSubmitHandler(ks, nil, nil, mp, nil, nil, discardLogger())
 
 	// Disallowed Origin -> 403
 	req := httptest.NewRequest(http.MethodPost, "/submit", strings.NewReader(`{"accessKey":"ml_live_test123","message":"hi"}`))
@@ -189,7 +192,7 @@ func TestSubmitDomainLockAndOpenRedirectProtection(t *testing.T) {
 func TestSubmitHappyPathEscapesHTMLAndSetsReplyTo(t *testing.T) {
 	ks := &mockKeyStore{key: baseKey(), allowIncrement: true}
 	mp := &mockMailer{}
-	h := NewSubmitHandler(ks, mp, nil, nil, discardLogger())
+	h := NewSubmitHandler(ks, nil, nil, mp, nil, nil, discardLogger())
 
 	form := url.Values{}
 	form.Set("accessKey", "ml_live_test123")
@@ -232,7 +235,7 @@ func TestSubmitAISpamDropsWithoutBurningQuota(t *testing.T) {
 	ks := &mockKeyStore{key: k, allowIncrement: true}
 	mp := &mockMailer{}
 	cl := &mockClassifier{res: ai.Classification{IsSpam: true}}
-	h := NewSubmitHandler(ks, mp, cl, nil, discardLogger())
+	h := NewSubmitHandler(ks, nil, nil, mp, cl, nil, discardLogger())
 
 	body := bytes.NewBufferString(`{"accessKey":"ml_live_test123","message":"free crypto signals"}`)
 	req := httptest.NewRequest(http.MethodPost, "/submit", body)
@@ -257,7 +260,7 @@ func TestSubmitAIFailOpenAndMailerRollback(t *testing.T) {
 	ks := &mockKeyStore{key: k, allowIncrement: true}
 	mp := &mockMailer{err: errors.New("resend 503")}
 	cl := &mockClassifier{err: context.DeadlineExceeded}
-	h := NewSubmitHandler(ks, mp, cl, nil, discardLogger())
+	h := NewSubmitHandler(ks, nil, nil, mp, cl, nil, discardLogger())
 
 	payload, _ := json.Marshal(map[string]string{
 		"accessKey": "ml_live_test123",

@@ -32,15 +32,19 @@ var reservedFields = map[string]struct{}{
 }
 
 type SubmitHandler struct {
-	keys       store.KeyStore
-	mailer     mailer.MailProvider
-	classifier ai.Classifier
-	keyLimiter *middleware.KeyedRateLimiter
-	logger     *slog.Logger
+	keys        store.KeyStore
+	submissions store.SubmissionStore
+	leads       store.LeadStore
+	mailer      mailer.MailProvider
+	classifier  ai.Classifier
+	keyLimiter  *middleware.KeyedRateLimiter
+	logger      *slog.Logger
 }
 
 func NewSubmitHandler(
 	keys store.KeyStore,
+	submissions store.SubmissionStore,
+	leads store.LeadStore,
 	mailProvider mailer.MailProvider,
 	classifier ai.Classifier,
 	keyLimiter *middleware.KeyedRateLimiter,
@@ -50,11 +54,13 @@ func NewSubmitHandler(
 		classifier = ai.NoopClassifier{}
 	}
 	return &SubmitHandler{
-		keys:       keys,
-		mailer:     mailProvider,
-		classifier: classifier,
-		keyLimiter: keyLimiter,
-		logger:     logger,
+		keys:        keys,
+		submissions: submissions,
+		leads:       leads,
+		mailer:      mailProvider,
+		classifier:  classifier,
+		keyLimiter:  keyLimiter,
+		logger:      logger,
 	}
 }
 
@@ -188,7 +194,8 @@ func (h *SubmitHandler) HandleSubmit(w http.ResponseWriter, r *http.Request) {
 			h.logger.Warn("ai triage failed or timed out; falling back to standard delivery", "key_id", keyRecord.ID, "error", aiErr)
 		} else {
 			if classification.IsSpam {
-				// Drop confirmed spam silently without burning quota.
+				// Record in spam folder without burning quota or sending email.
+				h.saveSubmissionBestEffort(r.Context(), keyRecord, subject, replyTo, fields, true, "", "", sourceHost)
 				h.logger.Info("ai triage dropped spam submission", "key_id", keyRecord.ID)
 				h.respondSuccess(w, r, validatedRedirect)
 				return
@@ -244,8 +251,58 @@ func (h *SubmitHandler) HandleSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Persist received submission for the Inbox reader (best-effort).
+	h.saveSubmissionBestEffort(r.Context(), keyRecord, subject, replyTo, fields, false, intentBadge, replyDraft, sourceHost)
+
 	// 10. Respond
 	h.respondSuccess(w, r, validatedRedirect)
+}
+
+func (h *SubmitHandler) saveSubmissionBestEffort(
+	ctx context.Context,
+	keyRecord *store.AccessKeyWithOwner,
+	subject, replyTo string,
+	fields []mailer.FormField,
+	isSpam bool,
+	intentTag, replyDraft, sourceHost string,
+) {
+	if h.submissions == nil {
+		return
+	}
+	fieldMap := make(map[string]string, len(fields))
+	for _, f := range fields {
+		fieldMap[f.Name] = f.Value
+	}
+	sub := &store.Submission{
+		AccessKeyID:  keyRecord.ID,
+		FormLabel:    keyRecord.Label,
+		UserID:       keyRecord.UserID,
+		Subject:      subject,
+		SenderEmail:  replyTo,
+		Fields:       fieldMap,
+		IsSpam:       isSpam,
+		IsRead:       false,
+		AIIntentTag:  intentTag,
+		AIReplyDraft: replyDraft,
+		SourceHost:   sourceHost,
+	}
+	if err := h.submissions.CreateSubmission(ctx, sub); err != nil {
+		h.logger.Warn("failed to store submission for inbox", "key_id", keyRecord.ID, "error", err)
+		return
+	}
+	if !isSpam && keyRecord.AutoTrackLeads && h.leads != nil {
+		subID := sub.ID
+		_ = h.leads.CreateLead(ctx, &store.Lead{
+			UserID:       keyRecord.UserID,
+			AccessKeyID:  keyRecord.ID,
+			SubmissionID: &subID,
+			Name:         fieldMap["name"],
+			Email:        replyTo,
+			Subject:      subject,
+			Message:      fieldMap["message"],
+			Stage:        "new",
+		})
+	}
 }
 
 func (h *SubmitHandler) respondSuccess(w http.ResponseWriter, r *http.Request, redirectTo string) {

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -10,15 +11,40 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+type EmailPrefs struct {
+	ProductUpdates          bool `json:"product_updates"`
+	SetupHelp               bool `json:"setup_help"`
+	SubmissionNotifications bool `json:"submission_notifications"`
+	QuotaAlerts             bool `json:"quota_alerts"`
+}
+
+func DefaultEmailPrefs() EmailPrefs {
+	return EmailPrefs{
+		ProductUpdates:          false,
+		SetupHelp:               true,
+		SubmissionNotifications: true,
+		QuotaAlerts:             true,
+	}
+}
+
 type User struct {
-	ID                string    `json:"id"`
-	Email             string    `json:"email"`
-	PasswordHash      string    `json:"-"`
-	EmailVerified     bool      `json:"email_verified"`
-	VerificationToken *string   `json:"-"`
-	Plan              string    `json:"plan"`
-	ReferralSource    *string   `json:"referral_source,omitempty"`
-	CreatedAt         time.Time `json:"created_at"`
+	ID                string     `json:"id"`
+	Email             string     `json:"email"`
+	PasswordHash      string     `json:"-"`
+	EmailVerified     bool       `json:"email_verified"`
+	VerificationToken *string    `json:"-"`
+	Plan              string     `json:"plan"`
+	ReferralSource    *string    `json:"referral_source,omitempty"`
+	FullName          string     `json:"full_name"`
+	Timezone          string     `json:"timezone"`
+	EmailPrefs        EmailPrefs `json:"email_prefs"`
+	CreatedAt         time.Time  `json:"created_at"`
+}
+
+type ProfileUpdate struct {
+	FullName   *string
+	Timezone   *string
+	EmailPrefs *EmailPrefs
 }
 
 type UserStore interface {
@@ -27,6 +53,9 @@ type UserStore interface {
 	GetUserByID(ctx context.Context, id string) (*User, error)
 	VerifyEmailByToken(ctx context.Context, token string) (*User, error)
 	UpdateVerificationToken(ctx context.Context, userID, token string) error
+	UpdateProfile(ctx context.Context, userID string, update ProfileUpdate) (*User, error)
+	UpdatePasswordHash(ctx context.Context, userID, newHash string) error
+	DeleteUser(ctx context.Context, userID string) error
 }
 
 type PostgresUserStore struct {
@@ -37,14 +66,10 @@ func NewPostgresUserStore(db *pgxpool.Pool) *PostgresUserStore {
 	return &PostgresUserStore{db: db}
 }
 
-func (s *PostgresUserStore) CreateUser(ctx context.Context, email, passwordHash, verificationToken string, referralSource *string) (*User, error) {
-	query := `
-		INSERT INTO users (email, password_hash, verification_token, referral_source)
-		VALUES ($1, $2, $3, $4)
-		RETURNING id, email, password_hash, email_verified, verification_token, plan, referral_source, created_at
-	`
+func scanUser(row pgx.Row) (*User, error) {
 	var u User
-	err := s.db.QueryRow(ctx, query, email, passwordHash, verificationToken, referralSource).Scan(
+	var rawPrefs []byte
+	err := row.Scan(
 		&u.ID,
 		&u.Email,
 		&u.PasswordHash,
@@ -52,8 +77,32 @@ func (s *PostgresUserStore) CreateUser(ctx context.Context, email, passwordHash,
 		&u.VerificationToken,
 		&u.Plan,
 		&u.ReferralSource,
+		&u.FullName,
+		&u.Timezone,
+		&rawPrefs,
 		&u.CreatedAt,
 	)
+	if err != nil {
+		return nil, err
+	}
+	u.EmailPrefs = DefaultEmailPrefs()
+	if len(rawPrefs) > 0 {
+		_ = json.Unmarshal(rawPrefs, &u.EmailPrefs)
+	}
+	if u.Timezone == "" {
+		u.Timezone = "UTC"
+	}
+	return &u, nil
+}
+
+const userSelectCols = `id, email, password_hash, email_verified, verification_token, plan, referral_source, full_name, timezone, email_prefs, created_at`
+
+func (s *PostgresUserStore) CreateUser(ctx context.Context, email, passwordHash, verificationToken string, referralSource *string) (*User, error) {
+	query := `
+		INSERT INTO users (email, password_hash, verification_token, referral_source)
+		VALUES ($1, $2, $3, $4)
+		RETURNING ` + userSelectCols
+	u, err := scanUser(s.db.QueryRow(ctx, query, email, passwordHash, verificationToken, referralSource))
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -61,59 +110,25 @@ func (s *PostgresUserStore) CreateUser(ctx context.Context, email, passwordHash,
 		}
 		return nil, err
 	}
-	return &u, nil
+	return u, nil
 }
 
 func (s *PostgresUserStore) GetUserByEmail(ctx context.Context, email string) (*User, error) {
-	query := `
-		SELECT id, email, password_hash, email_verified, verification_token, plan, referral_source, created_at
-		FROM users
-		WHERE email = $1
-	`
-	var u User
-	err := s.db.QueryRow(ctx, query, email).Scan(
-		&u.ID,
-		&u.Email,
-		&u.PasswordHash,
-		&u.EmailVerified,
-		&u.VerificationToken,
-		&u.Plan,
-		&u.ReferralSource,
-		&u.CreatedAt,
-	)
+	query := `SELECT ` + userSelectCols + ` FROM users WHERE email = $1`
+	u, err := scanUser(s.db.QueryRow(ctx, query, email))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
-	if err != nil {
-		return nil, err
-	}
-	return &u, nil
+	return u, err
 }
 
 func (s *PostgresUserStore) GetUserByID(ctx context.Context, id string) (*User, error) {
-	query := `
-		SELECT id, email, password_hash, email_verified, verification_token, plan, referral_source, created_at
-		FROM users
-		WHERE id = $1
-	`
-	var u User
-	err := s.db.QueryRow(ctx, query, id).Scan(
-		&u.ID,
-		&u.Email,
-		&u.PasswordHash,
-		&u.EmailVerified,
-		&u.VerificationToken,
-		&u.Plan,
-		&u.ReferralSource,
-		&u.CreatedAt,
-	)
+	query := `SELECT ` + userSelectCols + ` FROM users WHERE id = $1`
+	u, err := scanUser(s.db.QueryRow(ctx, query, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
-	if err != nil {
-		return nil, err
-	}
-	return &u, nil
+	return u, err
 }
 
 func (s *PostgresUserStore) VerifyEmailByToken(ctx context.Context, token string) (*User, error) {
@@ -121,35 +136,69 @@ func (s *PostgresUserStore) VerifyEmailByToken(ctx context.Context, token string
 		UPDATE users
 		SET email_verified = true, verification_token = NULL
 		WHERE verification_token = $1
-		RETURNING id, email, password_hash, email_verified, verification_token, plan, referral_source, created_at
-	`
-	var u User
-	err := s.db.QueryRow(ctx, query, token).Scan(
-		&u.ID,
-		&u.Email,
-		&u.PasswordHash,
-		&u.EmailVerified,
-		&u.VerificationToken,
-		&u.Plan,
-		&u.ReferralSource,
-		&u.CreatedAt,
-	)
+		RETURNING ` + userSelectCols
+	u, err := scanUser(s.db.QueryRow(ctx, query, token))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
-	if err != nil {
-		return nil, err
-	}
-	return &u, nil
+	return u, err
 }
 
 func (s *PostgresUserStore) UpdateVerificationToken(ctx context.Context, userID, token string) error {
+	tag, err := s.db.Exec(ctx, `UPDATE users SET verification_token = $2 WHERE id = $1 AND email_verified = false`, userID, token)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *PostgresUserStore) UpdateProfile(ctx context.Context, userID string, update ProfileUpdate) (*User, error) {
+	existing, err := s.GetUserByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if update.FullName != nil {
+		existing.FullName = *update.FullName
+	}
+	if update.Timezone != nil {
+		existing.Timezone = *update.Timezone
+	}
+	if update.EmailPrefs != nil {
+		existing.EmailPrefs = *update.EmailPrefs
+	}
+	prefsJSON, err := json.Marshal(existing.EmailPrefs)
+	if err != nil {
+		return nil, err
+	}
+
 	query := `
 		UPDATE users
-		SET verification_token = $2
-		WHERE id = $1 AND email_verified = false
-	`
-	tag, err := s.db.Exec(ctx, query, userID, token)
+		SET full_name = $2, timezone = $3, email_prefs = $4
+		WHERE id = $1
+		RETURNING ` + userSelectCols
+	u, err := scanUser(s.db.QueryRow(ctx, query, userID, existing.FullName, existing.Timezone, prefsJSON))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return u, err
+}
+
+func (s *PostgresUserStore) UpdatePasswordHash(ctx context.Context, userID, newHash string) error {
+	tag, err := s.db.Exec(ctx, `UPDATE users SET password_hash = $2 WHERE id = $1`, userID, newHash)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *PostgresUserStore) DeleteUser(ctx context.Context, userID string) error {
+	tag, err := s.db.Exec(ctx, `DELETE FROM users WHERE id = $1`, userID)
 	if err != nil {
 		return err
 	}

@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { API_BASE_URL, type AccessKey } from '../lib/api'
+import { buildHtmlSnippet, buildReactSnippet } from '../lib/snippets'
+import { CodeBlock } from './CodeBlock'
 
 interface EndpointReadyCardProps {
   accessKey: AccessKey
@@ -24,31 +26,21 @@ export function EndpointReadyCard({
   onDismiss,
 }: EndpointReadyCardProps) {
   const [revealed, setRevealed] = useState(false)
+  const [snippetTab, setSnippetTab] = useState<'html' | 'react'>('html')
   const [copiedField, setCopiedField] = useState<'url' | 'key' | 'snippet' | null>(
     null,
   )
 
   const endpoint = `${API_BASE_URL}/submit`
-
-  const snippetText = `<form action="${endpoint}" method="POST">
-  <input type="hidden" name="accessKey" value="${accessKey.public_key}" />
-  <input type="hidden" name="subject" value="${accessKey.label} submission" />
-  <input type="text" name="_gotcha" style="display:none" tabindex="-1" autocomplete="off" />
-
-  <label>Name
-    <input type="text" name="name" required />
-  </label>
-
-  <label>Email
-    <input type="email" name="email" required />
-  </label>
-
-  <label>Message
-    <textarea name="message" required></textarea>
-  </label>
-
-  <button type="submit">Send</button>
-</form>`
+  const snippetInput = {
+    endpoint,
+    publicKey: accessKey.public_key,
+    label: accessKey.label,
+  }
+  const snippetText =
+    snippetTab === 'html'
+      ? buildHtmlSnippet(snippetInput)
+      : buildReactSnippet(snippetInput)
 
   const copyValue = async (
     value: string,
@@ -191,10 +183,39 @@ export function EndpointReadyCard({
 
       {/* Dark code snippet panel */}
       <div className="mt-4 overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
-        <div className="flex items-center justify-between border-b border-slate-800/90 px-4 py-2.5">
-          <span className="font-mono text-xs text-slate-400">
-            contact-form.html
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/90 px-4 py-2.5">
+          <div
+            role="tablist"
+            aria-label="Starter snippet format"
+            className="inline-flex items-center gap-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={snippetTab === 'html'}
+              onClick={() => setSnippetTab('html')}
+              className={`rounded-lg px-2.5 py-1 font-mono text-xs transition ${
+                snippetTab === 'html'
+                  ? 'bg-slate-800 text-white'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              contact-form.html
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={snippetTab === 'react'}
+              onClick={() => setSnippetTab('react')}
+              className={`rounded-lg px-2.5 py-1 font-mono text-xs transition ${
+                snippetTab === 'react'
+                  ? 'bg-slate-800 text-white'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              ContactForm.tsx
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => copyValue(snippetText, 'snippet')}
@@ -203,9 +224,10 @@ export function EndpointReadyCard({
             {copiedField === 'snippet' ? 'Copied!' : 'Copy snippet'}
           </button>
         </div>
-        <pre className="overflow-x-auto p-4 font-mono text-xs leading-6 text-slate-100 sm:p-5">
-          <code>{snippetText}</code>
-        </pre>
+        <CodeBlock
+          code={snippetText}
+          language={snippetTab === 'html' ? 'html' : 'tsx'}
+        />
       </div>
 
       {/* Action bar */}

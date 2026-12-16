@@ -17,8 +17,10 @@ const sectionCommands: { id: DashboardSection; label: string; hint: string }[] =
   { id: 'leads', label: 'Go to Leads', hint: 'AI spam & lead triage toggles' },
   { id: 'forms', label: 'Go to Forms', hint: 'Manage ml_live_ access keys' },
   { id: 'workspace', label: 'Go to Workspace', hint: 'Allowed domains & quota capacity' },
-  { id: 'account', label: 'Go to Account', hint: 'Email verification & session' },
+  { id: 'account', label: 'Go to Account', hint: 'Profile, security & data export' },
   { id: 'agent-access', label: 'Go to Agent access', hint: 'AI coding agent /llms.txt setup' },
+  { id: 'whats-new', label: "Go to What's new", hint: 'Recent releases & roadmap' },
+  { id: 'docs', label: 'Go to Docs', hint: 'HTML setup, magic fields & API codes' },
 ]
 
 export function QuickFindModal({

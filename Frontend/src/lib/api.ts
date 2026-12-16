@@ -2,12 +2,22 @@ export const API_BASE_URL = (
   import.meta.env.VITE_API_URL || 'http://localhost:8080'
 ).replace(/\/+$/, '')
 
+export interface EmailPrefs {
+  product_updates: boolean
+  setup_help: boolean
+  submission_notifications: boolean
+  quota_alerts: boolean
+}
+
 export interface User {
   id: string
   email: string
   email_verified: boolean
   plan: string
   referral_source?: string
+  full_name: string
+  timezone: string
+  email_prefs: EmailPrefs
   created_at: string
 }
 
@@ -22,6 +32,7 @@ export interface AccessKey {
   monthly_limit: number
   last_reset_at: string
   ai_enabled: boolean
+  auto_track_leads: boolean
   is_active: boolean
   created_at: string
 }
@@ -36,7 +47,79 @@ export interface UpdateKeyPayload {
   label?: string
   allowed_domains?: string[]
   ai_enabled?: boolean
+  auto_track_leads?: boolean
   is_active?: boolean
+}
+
+export interface TestSubmissionPayload {
+  subject?: string
+  name?: string
+  email?: string
+  message?: string
+  _gotcha?: string
+}
+
+export interface Submission {
+  id: string
+  access_key_id: string
+  form_label: string
+  user_id: string
+  subject: string
+  sender_email: string
+  fields: Record<string, string>
+  is_spam: boolean
+  is_read: boolean
+  ai_intent_tag: string
+  ai_reply_draft: string
+  source_host: string
+  created_at: string
+}
+
+export interface SubmissionCounts {
+  inbox: number
+  spam: number
+  all: number
+}
+
+export type LeadStage = 'new' | 'contacted' | 'qualified' | 'won' | 'lost'
+
+export interface Lead {
+  id: string
+  user_id: string
+  access_key_id: string
+  form_label: string
+  submission_id?: string
+  name: string
+  email: string
+  subject: string
+  message: string
+  stage: LeadStage
+  notes: string
+  next_follow_up?: string
+  created_at: string
+  updated_at: string
+}
+
+export interface LeadCounts {
+  all: number
+  needs_attention: number
+  new: number
+  contacted: number
+  qualified: number
+  won: number
+  lost: number
+}
+
+export interface TestSubmissionResult {
+  success: true
+  message: string
+  key?: AccessKey
+  submission?: Submission
+  honeypot_triggered?: boolean
+  ai_spam_dropped?: boolean
+  ai_intent_tag?: string
+  status: number
+  durationMs: number
 }
 
 export class ApiError extends Error {
@@ -107,6 +190,32 @@ export const api = {
       { method: 'POST' },
     ),
 
+  updateProfile: (payload: {
+    full_name?: string
+    timezone?: string
+    email_prefs?: EmailPrefs
+  }) =>
+    request<{ success: true; user: User }>('/api/v1/auth/me', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ success: true; message: string }>('/api/v1/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({
+        current_password: currentPassword,
+        new_password: newPassword,
+      }),
+    }),
+
+  exportData: () => request<Record<string, unknown>>('/api/v1/auth/export'),
+
+  deleteAccount: () =>
+    request<{ success: true; message: string }>('/api/v1/auth/me', {
+      method: 'DELETE',
+    }),
+
   listKeys: () =>
     request<{ success: true; keys: AccessKey[] }>('/api/v1/keys'),
 
@@ -127,22 +236,30 @@ export const api = {
       method: 'DELETE',
     }),
 
-  sendTestSubmission: async (publicKey: string, label: string) => {
-    const res = await fetch(`${API_BASE_URL}/submit`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
+  rotateKey: (id: string) =>
+    request<{ success: true; key: AccessKey }>(
+      `/api/v1/keys/${encodeURIComponent(id)}/rotate`,
+      { method: 'POST' },
+    ),
+
+  sendTestSubmission: async (
+    keyId: string,
+    payload: TestSubmissionPayload = {},
+  ): Promise<TestSubmissionResult> => {
+    const startedAt = performance.now()
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/keys/${encodeURIComponent(keyId)}/test`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(payload),
       },
-      body: JSON.stringify({
-        accessKey: publicKey,
-        subject: `Test submission from ${label}`,
-        name: 'Mailey Test',
-        email: 'test@mailey.dev',
-        message:
-          'This is a live test submission triggered from your Mailey dashboard.',
-      }),
-    })
+    )
+    const durationMs = Math.max(1, Math.round(performance.now() - startedAt))
 
     let data: Record<string, unknown> = {}
     try {
@@ -159,6 +276,98 @@ export const api = {
       throw new ApiError(res.status, msg)
     }
 
-    return data as { success: true; message?: string }
+    return {
+      success: true,
+      message:
+        typeof data.message === 'string'
+          ? data.message
+          : 'Test submission delivered.',
+      key: data.key as AccessKey | undefined,
+      submission: data.submission as Submission | undefined,
+      honeypot_triggered: Boolean(data.honeypot_triggered),
+      ai_spam_dropped: Boolean(data.ai_spam_dropped),
+      ai_intent_tag:
+        typeof data.ai_intent_tag === 'string' ? data.ai_intent_tag : undefined,
+      status: res.status,
+      durationMs,
+    }
   },
+
+  listSubmissions: (
+    status: 'inbox' | 'spam' | 'all' = 'inbox',
+    keyId = 'all',
+  ) => {
+    const params = new URLSearchParams({ status })
+    if (keyId && keyId !== 'all') params.set('key_id', keyId)
+    return request<{
+      success: true
+      submissions: Submission[]
+      counts: SubmissionCounts
+    }>(`/api/v1/submissions?${params.toString()}`)
+  },
+
+  updateSubmission: (
+    id: string,
+    payload: { is_read?: boolean; is_spam?: boolean },
+  ) =>
+    request<{ success: true; submission: Submission }>(
+      `/api/v1/submissions/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+    ),
+
+  deleteSubmission: (id: string) =>
+    request<{ success: true }>(
+      `/api/v1/submissions/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    ),
+
+  listLeads: (opts?: {
+    stage?: string
+    filter?: 'all' | 'needs_attention'
+    email?: string
+  }) => {
+    const params = new URLSearchParams()
+    if (opts?.stage && opts.stage !== 'all') params.set('stage', opts.stage)
+    if (opts?.filter && opts.filter !== 'all') params.set('filter', opts.filter)
+    if (opts?.email?.trim()) params.set('email', opts.email.trim())
+    const qs = params.toString()
+    return request<{ success: true; leads: Lead[]; counts: LeadCounts }>(
+      `/api/v1/leads${qs ? `?${qs}` : ''}`,
+    )
+  },
+
+  listUntrackedSubmissions: (keyId = 'all') => {
+    const params = new URLSearchParams()
+    if (keyId && keyId !== 'all') params.set('key_id', keyId)
+    const qs = params.toString()
+    return request<{ success: true; submissions: Submission[] }>(
+      `/api/v1/leads/untracked${qs ? `?${qs}` : ''}`,
+    )
+  },
+
+  trackSubmissionAsLead: (submissionId: string) =>
+    request<{ success: true; lead: Lead }>('/api/v1/leads/from-submission', {
+      method: 'POST',
+      body: JSON.stringify({ submission_id: submissionId }),
+    }),
+
+  updateLead: (
+    id: string,
+    payload: { stage?: LeadStage; notes?: string; next_follow_up?: string },
+  ) =>
+    request<{ success: true; lead: Lead }>(
+      `/api/v1/leads/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+    ),
+
+  deleteLead: (id: string) =>
+    request<{ success: true }>(`/api/v1/leads/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
 }

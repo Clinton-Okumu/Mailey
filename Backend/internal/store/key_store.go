@@ -20,6 +20,7 @@ type AccessKey struct {
 	MonthlyLimit   int       `json:"monthly_limit"`
 	LastResetAt    time.Time `json:"last_reset_at"`
 	AIEnabled      bool      `json:"ai_enabled"`
+	AutoTrackLeads bool      `json:"auto_track_leads"`
 	IsActive       bool      `json:"is_active"`
 	CreatedAt      time.Time `json:"created_at"`
 }
@@ -34,6 +35,7 @@ type KeyUpdate struct {
 	Label          *string
 	AllowedDomains *[]string
 	AIEnabled      *bool
+	AutoTrackLeads *bool
 	IsActive       *bool
 }
 
@@ -42,6 +44,7 @@ type KeyStore interface {
 	ListKeysByUser(ctx context.Context, userID string) ([]*AccessKey, error)
 	GetKeyByID(ctx context.Context, userID, keyID string) (*AccessKey, error)
 	UpdateKey(ctx context.Context, userID, keyID string, update KeyUpdate) (*AccessKey, error)
+	RotatePublicKey(ctx context.Context, userID, keyID, newPublicKey string) (*AccessKey, error)
 	DeleteKey(ctx context.Context, userID, keyID string) error
 	GetKeyForSubmission(ctx context.Context, publicKey string) (*AccessKeyWithOwner, error)
 	ResetQuotaIfExpired(ctx context.Context, keyID string) (bool, error)
@@ -66,8 +69,8 @@ func (s *PostgresKeyStore) CreateKey(ctx context.Context, key *AccessKey) error 
 	}
 
 	query := `
-		INSERT INTO access_keys (user_id, label, public_key, recipient_email, allowed_domains, monthly_limit, ai_enabled)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		INSERT INTO access_keys (user_id, label, public_key, recipient_email, allowed_domains, monthly_limit, ai_enabled, auto_track_leads)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		RETURNING id, monthly_count, monthly_limit, last_reset_at, is_active, created_at
 	`
 	return s.db.QueryRow(
@@ -80,6 +83,7 @@ func (s *PostgresKeyStore) CreateKey(ctx context.Context, key *AccessKey) error 
 		key.AllowedDomains,
 		key.MonthlyLimit,
 		key.AIEnabled,
+		key.AutoTrackLeads,
 	).Scan(
 		&key.ID,
 		&key.MonthlyCount,
@@ -93,7 +97,7 @@ func (s *PostgresKeyStore) CreateKey(ctx context.Context, key *AccessKey) error 
 func (s *PostgresKeyStore) ListKeysByUser(ctx context.Context, userID string) ([]*AccessKey, error) {
 	query := `
 		SELECT id, user_id, label, public_key, recipient_email, allowed_domains,
-		       monthly_count, monthly_limit, last_reset_at, ai_enabled, is_active, created_at
+		       monthly_count, monthly_limit, last_reset_at, ai_enabled, auto_track_leads, is_active, created_at
 		FROM access_keys
 		WHERE user_id = $1
 		ORDER BY created_at DESC
@@ -118,6 +122,7 @@ func (s *PostgresKeyStore) ListKeysByUser(ctx context.Context, userID string) ([
 			&k.MonthlyLimit,
 			&k.LastResetAt,
 			&k.AIEnabled,
+			&k.AutoTrackLeads,
 			&k.IsActive,
 			&k.CreatedAt,
 		); err != nil {
@@ -134,7 +139,7 @@ func (s *PostgresKeyStore) ListKeysByUser(ctx context.Context, userID string) ([
 func (s *PostgresKeyStore) GetKeyByID(ctx context.Context, userID, keyID string) (*AccessKey, error) {
 	query := `
 		SELECT id, user_id, label, public_key, recipient_email, allowed_domains,
-		       monthly_count, monthly_limit, last_reset_at, ai_enabled, is_active, created_at
+		       monthly_count, monthly_limit, last_reset_at, ai_enabled, auto_track_leads, is_active, created_at
 		FROM access_keys
 		WHERE id = $1 AND user_id = $2
 	`
@@ -150,6 +155,7 @@ func (s *PostgresKeyStore) GetKeyByID(ctx context.Context, userID, keyID string)
 		&k.MonthlyLimit,
 		&k.LastResetAt,
 		&k.AIEnabled,
+		&k.AutoTrackLeads,
 		&k.IsActive,
 		&k.CreatedAt,
 	)
@@ -180,16 +186,19 @@ func (s *PostgresKeyStore) UpdateKey(ctx context.Context, userID, keyID string, 
 	if update.AIEnabled != nil {
 		existing.AIEnabled = *update.AIEnabled
 	}
+	if update.AutoTrackLeads != nil {
+		existing.AutoTrackLeads = *update.AutoTrackLeads
+	}
 	if update.IsActive != nil {
 		existing.IsActive = *update.IsActive
 	}
 
 	query := `
 		UPDATE access_keys
-		SET label = $3, allowed_domains = $4, ai_enabled = $5, is_active = $6
+		SET label = $3, allowed_domains = $4, ai_enabled = $5, auto_track_leads = $6, is_active = $7
 		WHERE id = $1 AND user_id = $2
 		RETURNING id, user_id, label, public_key, recipient_email, allowed_domains,
-		          monthly_count, monthly_limit, last_reset_at, ai_enabled, is_active, created_at
+		          monthly_count, monthly_limit, last_reset_at, ai_enabled, auto_track_leads, is_active, created_at
 	`
 	var k AccessKey
 	err = s.db.QueryRow(
@@ -200,6 +209,7 @@ func (s *PostgresKeyStore) UpdateKey(ctx context.Context, userID, keyID string, 
 		existing.Label,
 		existing.AllowedDomains,
 		existing.AIEnabled,
+		existing.AutoTrackLeads,
 		existing.IsActive,
 	).Scan(
 		&k.ID,
@@ -212,6 +222,43 @@ func (s *PostgresKeyStore) UpdateKey(ctx context.Context, userID, keyID string, 
 		&k.MonthlyLimit,
 		&k.LastResetAt,
 		&k.AIEnabled,
+		&k.AutoTrackLeads,
+		&k.IsActive,
+		&k.CreatedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if k.AllowedDomains == nil {
+		k.AllowedDomains = []string{}
+	}
+	return &k, nil
+}
+
+func (s *PostgresKeyStore) RotatePublicKey(ctx context.Context, userID, keyID, newPublicKey string) (*AccessKey, error) {
+	query := `
+		UPDATE access_keys
+		SET public_key = $3
+		WHERE id = $1 AND user_id = $2
+		RETURNING id, user_id, label, public_key, recipient_email, allowed_domains,
+		          monthly_count, monthly_limit, last_reset_at, ai_enabled, auto_track_leads, is_active, created_at
+	`
+	var k AccessKey
+	err := s.db.QueryRow(ctx, query, keyID, userID, newPublicKey).Scan(
+		&k.ID,
+		&k.UserID,
+		&k.Label,
+		&k.PublicKey,
+		&k.RecipientEmail,
+		&k.AllowedDomains,
+		&k.MonthlyCount,
+		&k.MonthlyLimit,
+		&k.LastResetAt,
+		&k.AIEnabled,
+		&k.AutoTrackLeads,
 		&k.IsActive,
 		&k.CreatedAt,
 	)
@@ -242,7 +289,7 @@ func (s *PostgresKeyStore) DeleteKey(ctx context.Context, userID, keyID string) 
 func (s *PostgresKeyStore) GetKeyForSubmission(ctx context.Context, publicKey string) (*AccessKeyWithOwner, error) {
 	query := `
 		SELECT ak.id, ak.user_id, ak.label, ak.public_key, ak.recipient_email, ak.allowed_domains,
-		       ak.monthly_count, ak.monthly_limit, ak.last_reset_at, ak.ai_enabled, ak.is_active, ak.created_at,
+		       ak.monthly_count, ak.monthly_limit, ak.last_reset_at, ak.ai_enabled, ak.auto_track_leads, ak.is_active, ak.created_at,
 		       u.email_verified, u.plan
 		FROM access_keys ak
 		JOIN users u ON u.id = ak.user_id
@@ -260,6 +307,7 @@ func (s *PostgresKeyStore) GetKeyForSubmission(ctx context.Context, publicKey st
 		&k.MonthlyLimit,
 		&k.LastResetAt,
 		&k.AIEnabled,
+		&k.AutoTrackLeads,
 		&k.IsActive,
 		&k.CreatedAt,
 		&k.OwnerEmailVerified,

@@ -39,12 +39,28 @@ func SetupRoutes(a *app.Application) http.Handler {
 	apiMux.HandleFunc("GET /api/v1/auth/verify", a.AuthHandler.HandleVerifyEmail)
 
 	apiMux.Handle("GET /api/v1/auth/me", a.AuthMW.RequireAuth(http.HandlerFunc(a.AuthHandler.HandleMe)))
+	apiMux.Handle("PATCH /api/v1/auth/me", a.AuthMW.RequireAuth(http.HandlerFunc(a.AuthHandler.HandleUpdateMe)))
+	apiMux.Handle("DELETE /api/v1/auth/me", a.AuthMW.RequireAuth(http.HandlerFunc(a.AuthHandler.HandleDeleteAccount)))
+	apiMux.Handle("POST /api/v1/auth/change-password", a.AuthMW.RequireAuth(a.IPLimiter.LimitByIP(http.HandlerFunc(a.AuthHandler.HandleChangePassword))))
+	apiMux.Handle("GET /api/v1/auth/export", a.AuthMW.RequireAuth(http.HandlerFunc(a.AuthHandler.HandleExportData)))
 	apiMux.Handle("POST /api/v1/auth/resend-verification", a.AuthMW.RequireAuth(a.IPLimiter.LimitByIP(http.HandlerFunc(a.AuthHandler.HandleResendVerification))))
 
 	apiMux.Handle("GET /api/v1/keys", a.AuthMW.RequireAuth(http.HandlerFunc(a.KeyHandler.HandleListKeys)))
 	apiMux.Handle("POST /api/v1/keys", a.AuthMW.RequireAuth(http.HandlerFunc(a.KeyHandler.HandleCreateKey)))
 	apiMux.Handle("PATCH /api/v1/keys/{id}", a.AuthMW.RequireAuth(http.HandlerFunc(a.KeyHandler.HandleUpdateKey)))
 	apiMux.Handle("DELETE /api/v1/keys/{id}", a.AuthMW.RequireAuth(http.HandlerFunc(a.KeyHandler.HandleDeleteKey)))
+	apiMux.Handle("POST /api/v1/keys/{id}/rotate", a.AuthMW.RequireAuth(a.IPLimiter.LimitByIP(http.HandlerFunc(a.KeyHandler.HandleRotateKey))))
+	apiMux.Handle("POST /api/v1/keys/{id}/test", a.AuthMW.RequireAuth(a.IPLimiter.LimitByIP(http.HandlerFunc(a.KeyHandler.HandleTestKey))))
+
+	apiMux.Handle("GET /api/v1/submissions", a.AuthMW.RequireAuth(http.HandlerFunc(a.SubmissionHandler.HandleListSubmissions)))
+	apiMux.Handle("PATCH /api/v1/submissions/{id}", a.AuthMW.RequireAuth(http.HandlerFunc(a.SubmissionHandler.HandleUpdateSubmission)))
+	apiMux.Handle("DELETE /api/v1/submissions/{id}", a.AuthMW.RequireAuth(http.HandlerFunc(a.SubmissionHandler.HandleDeleteSubmission)))
+
+	apiMux.Handle("GET /api/v1/leads", a.AuthMW.RequireAuth(http.HandlerFunc(a.LeadHandler.HandleListLeads)))
+	apiMux.Handle("GET /api/v1/leads/untracked", a.AuthMW.RequireAuth(http.HandlerFunc(a.LeadHandler.HandleListUntracked)))
+	apiMux.Handle("POST /api/v1/leads/from-submission", a.AuthMW.RequireAuth(http.HandlerFunc(a.LeadHandler.HandleTrackFromSubmission)))
+	apiMux.Handle("PATCH /api/v1/leads/{id}", a.AuthMW.RequireAuth(http.HandlerFunc(a.LeadHandler.HandleUpdateLead)))
+	apiMux.Handle("DELETE /api/v1/leads/{id}", a.AuthMW.RequireAuth(http.HandlerFunc(a.LeadHandler.HandleDeleteLead)))
 
 	strictCORS := middleware.StrictCORS(a.Config.CORSAllowedOrigins)
 	mux.Handle("/api/v1/", strictCORS(apiMux))

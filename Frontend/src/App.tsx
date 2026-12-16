@@ -70,6 +70,7 @@ export function App() {
     <Dashboard
       user={user}
       initialNotice={notice}
+      onUserChange={setUser}
       onLogout={handleLogout}
     />
   )

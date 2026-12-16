@@ -52,10 +52,16 @@ CREATE TABLE IF NOT EXISTS users (
     verification_token TEXT,
     plan TEXT NOT NULL DEFAULT 'free',
     referral_source TEXT,
+    full_name TEXT NOT NULL DEFAULT '',
+    timezone TEXT NOT NULL DEFAULT 'UTC',
+    email_prefs JSONB NOT NULL DEFAULT '{"product_updates":false,"setup_help":true,"submission_notifications":true,"quota_alerts":true}'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_source TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS full_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS timezone TEXT NOT NULL DEFAULT 'UTC';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_prefs JSONB NOT NULL DEFAULT '{"product_updates":false,"setup_help":true,"submission_notifications":true,"quota_alerts":true}'::jsonb;
 
 CREATE TABLE IF NOT EXISTS access_keys (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -68,11 +74,50 @@ CREATE TABLE IF NOT EXISTS access_keys (
     monthly_limit INT NOT NULL DEFAULT 250,
     last_reset_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     ai_enabled BOOLEAN NOT NULL DEFAULT false,
+    auto_track_leads BOOLEAN NOT NULL DEFAULT false,
     is_active BOOLEAN NOT NULL DEFAULT true,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+ALTER TABLE access_keys ADD COLUMN IF NOT EXISTS auto_track_leads BOOLEAN NOT NULL DEFAULT false;
+
 CREATE INDEX IF NOT EXISTS idx_access_keys_public_key ON access_keys(public_key);
+
+CREATE TABLE IF NOT EXISTS submissions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    access_key_id UUID NOT NULL REFERENCES access_keys(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    subject TEXT NOT NULL DEFAULT '',
+    sender_email TEXT NOT NULL DEFAULT '',
+    fields JSONB NOT NULL DEFAULT '{}'::jsonb,
+    is_spam BOOLEAN NOT NULL DEFAULT false,
+    is_read BOOLEAN NOT NULL DEFAULT false,
+    ai_intent_tag TEXT NOT NULL DEFAULT '',
+    ai_reply_draft TEXT NOT NULL DEFAULT '',
+    source_host TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_submissions_user_created ON submissions(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_submissions_access_key ON submissions(access_key_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS leads (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    access_key_id UUID NOT NULL REFERENCES access_keys(id) ON DELETE CASCADE,
+    submission_id UUID UNIQUE REFERENCES submissions(id) ON DELETE SET NULL,
+    name TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    subject TEXT NOT NULL DEFAULT '',
+    message TEXT NOT NULL DEFAULT '',
+    stage TEXT NOT NULL DEFAULT 'new',
+    notes TEXT NOT NULL DEFAULT '',
+    next_follow_up TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_leads_user_stage ON leads(user_id, stage, created_at DESC);
 `
 
 // Migrate runs the idempotent schema migration on startup.

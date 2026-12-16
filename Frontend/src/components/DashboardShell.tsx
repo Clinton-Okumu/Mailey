@@ -10,6 +10,8 @@ export type DashboardSection =
   | 'workspace'
   | 'account'
   | 'agent-access'
+  | 'whats-new'
+  | 'docs'
 
 const SITE_URL = (import.meta.env.VITE_SITE_URL || 'https://mailey.dev').replace(
   /\/+$/,
@@ -178,6 +180,14 @@ const sectionTitles: Record<
     title: 'Agent access',
     subtitle: 'Connect Cursor, Claude Code, Windsurf, or Gemini CLI via /llms.txt.',
   },
+  'whats-new': {
+    title: "What's new",
+    subtitle: 'Recent Mailey releases, fixes, and upcoming roadmap items.',
+  },
+  docs: {
+    title: 'Docs',
+    subtitle: 'HTML form setup, magic fields, domain locks, and HTTP status codes.',
+  },
 }
 
 interface DashboardShellProps {
@@ -218,7 +228,8 @@ export function DashboardShell({
     drawerRef.current?.close()
   }
 
-  const userInitial = (user.email.trim()[0] || 'M').toUpperCase()
+  const displayName = user.full_name?.trim() || user.email.split('@')[0] || 'Mailey'
+  const userInitial = (displayName.slice(0, 2) || 'M').toUpperCase()
 
   const sidebarContent = (
     <>
@@ -303,12 +314,16 @@ export function DashboardShell({
       </nav>
 
       {/* Bottom utility links */}
-      <div className="border-t border-slate-200 px-3 py-2.5">
-        <a
-          href={`${SITE_URL}/changelog`}
-          target="_blank"
-          rel="noreferrer"
-          className="flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+      <div className="space-y-0.5 border-t border-slate-200 px-3 py-2.5">
+        <button
+          type="button"
+          onClick={() => handleNavClick('whats-new')}
+          aria-current={activeSection === 'whats-new' ? 'page' : undefined}
+          className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+            activeSection === 'whats-new'
+              ? 'bg-slate-900 text-white'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          }`}
         >
           <svg
             aria-hidden="true"
@@ -324,12 +339,16 @@ export function DashboardShell({
             <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
           </svg>
           What&apos;s new
-        </a>
-        <a
-          href={`${SITE_URL}/docs`}
-          target="_blank"
-          rel="noreferrer"
-          className="flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+        </button>
+        <button
+          type="button"
+          onClick={() => handleNavClick('docs')}
+          aria-current={activeSection === 'docs' ? 'page' : undefined}
+          className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+            activeSection === 'docs'
+              ? 'bg-slate-900 text-white'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          }`}
         >
           <svg
             aria-hidden="true"
@@ -345,9 +364,9 @@ export function DashboardShell({
             <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
           </svg>
           Docs
-        </a>
+        </button>
         <a
-          href={`${SITE_URL}/feedback`}
+          href={`${SITE_URL}/#contact`}
           target="_blank"
           rel="noreferrer"
           className="flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"

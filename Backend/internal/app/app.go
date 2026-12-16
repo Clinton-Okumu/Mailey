@@ -33,15 +33,17 @@ type Config struct {
 }
 
 type Application struct {
-	Config        Config
-	Logger        *slog.Logger
-	DB            *pgxpool.Pool
-	AuthHandler   *api.AuthHandler
-	KeyHandler    *api.KeyHandler
-	SubmitHandler *api.SubmitHandler
-	AuthMW        *middleware.AuthMiddleware
-	IPLimiter     *middleware.KeyedRateLimiter
-	KeyLimiter    *middleware.KeyedRateLimiter
+	Config            Config
+	Logger            *slog.Logger
+	DB                *pgxpool.Pool
+	AuthHandler       *api.AuthHandler
+	KeyHandler        *api.KeyHandler
+	SubmissionHandler *api.SubmissionHandler
+	LeadHandler       *api.LeadHandler
+	SubmitHandler     *api.SubmitHandler
+	AuthMW            *middleware.AuthMiddleware
+	IPLimiter         *middleware.KeyedRateLimiter
+	KeyLimiter        *middleware.KeyedRateLimiter
 }
 
 func LoadConfig() (Config, error) {
@@ -97,6 +99,8 @@ func NewApplication(ctx context.Context, cfg Config, logger *slog.Logger) (*Appl
 
 	userStore := store.NewPostgresUserStore(db)
 	keyStore := store.NewPostgresKeyStore(db)
+	submissionStore := store.NewPostgresSubmissionStore(db)
+	leadStore := store.NewPostgresLeadStore(db)
 
 	var mailProvider mailer.MailProvider
 	if cfg.ResendAPIKey != "" {
@@ -123,9 +127,11 @@ func NewApplication(ctx context.Context, cfg Config, logger *slog.Logger) (*Appl
 		Config:        cfg,
 		Logger:        logger,
 		DB:            db,
-		AuthHandler:   api.NewAuthHandler(userStore, keyStore, mailProvider, jwtSecret, cfg.APIURL, cfg.AppURL, secureCookie, logger),
-		KeyHandler:    api.NewKeyHandler(keyStore, userStore, logger),
-		SubmitHandler: api.NewSubmitHandler(keyStore, mailProvider, classifier, keyLimiter, logger),
+		AuthHandler:       api.NewAuthHandler(userStore, keyStore, submissionStore, leadStore, mailProvider, jwtSecret, cfg.APIURL, cfg.AppURL, secureCookie, logger),
+		KeyHandler:        api.NewKeyHandler(keyStore, userStore, submissionStore, leadStore, mailProvider, classifier, logger),
+		SubmissionHandler: api.NewSubmissionHandler(submissionStore, logger),
+		LeadHandler:       api.NewLeadHandler(leadStore, logger),
+		SubmitHandler:     api.NewSubmitHandler(keyStore, submissionStore, leadStore, mailProvider, classifier, keyLimiter, logger),
 		AuthMW:        middleware.NewAuthMiddleware(jwtSecret),
 		IPLimiter:     ipLimiter,
 		KeyLimiter:    keyLimiter,

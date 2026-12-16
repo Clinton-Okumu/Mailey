@@ -22,6 +22,8 @@ const sessionTTL = 7 * 24 * time.Hour
 type AuthHandler struct {
 	users        store.UserStore
 	keys         store.KeyStore
+	submissions  store.SubmissionStore
+	leads        store.LeadStore
 	mailer       mailer.MailProvider
 	jwtSecret    []byte
 	apiBaseURL   string
@@ -33,6 +35,8 @@ type AuthHandler struct {
 func NewAuthHandler(
 	users store.UserStore,
 	keys store.KeyStore,
+	submissions store.SubmissionStore,
+	leads store.LeadStore,
 	mailProvider mailer.MailProvider,
 	jwtSecret []byte,
 	apiBaseURL, appBaseURL string,
@@ -42,6 +46,8 @@ func NewAuthHandler(
 	return &AuthHandler{
 		users:        users,
 		keys:         keys,
+		submissions:  submissions,
+		leads:        leads,
 		mailer:       mailProvider,
 		jwtSecret:    jwtSecret,
 		apiBaseURL:   strings.TrimRight(apiBaseURL, "/"),
@@ -210,6 +216,158 @@ func (h *AuthHandler) HandleMe(w http.ResponseWriter, r *http.Request) {
 	_ = utils.WriteJSON(w, http.StatusOK, utils.Envelope{
 		"success": true,
 		"user":    user,
+	})
+}
+
+type updateProfileRequest struct {
+	FullName   *string           `json:"full_name"`
+	Timezone   *string           `json:"timezone"`
+	EmailPrefs *store.EmailPrefs `json:"email_prefs"`
+}
+
+func (h *AuthHandler) HandleUpdateMe(w http.ResponseWriter, r *http.Request) {
+	userID := middleware.GetUserID(r.Context())
+	var req updateProfileRequest
+	if err := utils.ReadJSON(w, r, &req, 16*1024); err != nil {
+		utils.WriteJSONError(w, http.StatusBadRequest, "invalid request payload")
+		return
+	}
+
+	var update store.ProfileUpdate
+	if req.FullName != nil {
+		name := strings.TrimSpace(*req.FullName)
+		if len(name) > 100 {
+			name = name[:100]
+		}
+		update.FullName = &name
+	}
+	if req.Timezone != nil {
+		tz := strings.TrimSpace(*req.Timezone)
+		if tz == "" || len(tz) > 64 {
+			tz = "UTC"
+		}
+		update.Timezone = &tz
+	}
+	if req.EmailPrefs != nil {
+		update.EmailPrefs = req.EmailPrefs
+	}
+
+	updated, err := h.users.UpdateProfile(r.Context(), userID, update)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			utils.WriteJSONError(w, http.StatusUnauthorized, "user not found")
+			return
+		}
+		h.logger.Error("update profile failed", "user_id", userID, "error", err)
+		utils.WriteJSONError(w, http.StatusInternalServerError, "failed to update profile")
+		return
+	}
+
+	_ = utils.WriteJSON(w, http.StatusOK, utils.Envelope{
+		"success": true,
+		"user":    updated,
+	})
+}
+
+type changePasswordRequest struct {
+	CurrentPassword string `json:"current_password"`
+	NewPassword     string `json:"new_password"`
+}
+
+func (h *AuthHandler) HandleChangePassword(w http.ResponseWriter, r *http.Request) {
+	userID := middleware.GetUserID(r.Context())
+	var req changePasswordRequest
+	if err := utils.ReadJSON(w, r, &req, 16*1024); err != nil {
+		utils.WriteJSONError(w, http.StatusBadRequest, "invalid request payload")
+		return
+	}
+	if len(req.NewPassword) < 8 || len(req.NewPassword) > 72 {
+		utils.WriteJSONError(w, http.StatusBadRequest, "new password must be between 8 and 72 characters")
+		return
+	}
+
+	user, err := h.users.GetUserByID(r.Context(), userID)
+	if err != nil {
+		utils.WriteJSONError(w, http.StatusUnauthorized, "user not found")
+		return
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.CurrentPassword)); err != nil {
+		utils.WriteJSONError(w, http.StatusUnauthorized, "current password is incorrect")
+		return
+	}
+
+	newHash, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), bcrypt.DefaultCost)
+	if err != nil {
+		utils.WriteJSONError(w, http.StatusInternalServerError, "failed to update password")
+		return
+	}
+	if err := h.users.UpdatePasswordHash(r.Context(), userID, string(newHash)); err != nil {
+		h.logger.Error("update password failed", "user_id", userID, "error", err)
+		utils.WriteJSONError(w, http.StatusInternalServerError, "failed to update password")
+		return
+	}
+
+	_ = utils.WriteJSON(w, http.StatusOK, utils.Envelope{
+		"success": true,
+		"message": "Password updated successfully.",
+	})
+}
+
+func (h *AuthHandler) HandleExportData(w http.ResponseWriter, r *http.Request) {
+	userID := middleware.GetUserID(r.Context())
+	user, err := h.users.GetUserByID(r.Context(), userID)
+	if err != nil {
+		utils.WriteJSONError(w, http.StatusUnauthorized, "user not found")
+		return
+	}
+
+	var keys []*store.AccessKey
+	if h.keys != nil {
+		keys, _ = h.keys.ListKeysByUser(r.Context(), userID)
+	}
+	var subs []*store.Submission
+	if h.submissions != nil {
+		subs, _ = h.submissions.ListSubmissions(r.Context(), userID, "all", "", 200)
+	}
+	var leads []*store.Lead
+	if h.leads != nil {
+		leads, _ = h.leads.ListLeads(r.Context(), userID, "all", "all", "")
+	}
+
+	_ = utils.WriteJSON(w, http.StatusOK, utils.Envelope{
+		"exported_at": time.Now().UTC(),
+		"user":        user,
+		"forms":       keys,
+		"submissions": subs,
+		"leads":       leads,
+	})
+}
+
+func (h *AuthHandler) HandleDeleteAccount(w http.ResponseWriter, r *http.Request) {
+	userID := middleware.GetUserID(r.Context())
+	if err := h.users.DeleteUser(r.Context(), userID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			utils.WriteJSONError(w, http.StatusNotFound, "account not found")
+			return
+		}
+		h.logger.Error("delete account failed", "user_id", userID, "error", err)
+		utils.WriteJSONError(w, http.StatusInternalServerError, "failed to delete account")
+		return
+	}
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     middleware.SessionCookieName,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   h.secureCookie,
+		SameSite: http.SameSiteLaxMode,
+	})
+
+	_ = utils.WriteJSON(w, http.StatusOK, utils.Envelope{
+		"success": true,
+		"message": "Account deleted.",
 	})
 }
 
