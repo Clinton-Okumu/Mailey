@@ -10,11 +10,6 @@ interface AuthViewProps {
 
 type AuthMode = 'login' | 'register'
 
-const SITE_URL = (import.meta.env.VITE_SITE_URL || 'https://mailey.dev').replace(
-  /\/+$/,
-  '',
-)
-
 const valueProps = [
   {
     title: 'Forms, minus the backend',
@@ -23,7 +18,7 @@ const valueProps = [
     icon: (
       <svg
         aria-hidden="true"
-        className="h-4 w-4 text-slate-900"
+        className="h-4 w-4"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -43,7 +38,7 @@ const valueProps = [
     icon: (
       <svg
         aria-hidden="true"
-        className="h-4 w-4 text-slate-900"
+        className="h-4 w-4"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -63,7 +58,7 @@ const valueProps = [
     icon: (
       <svg
         aria-hidden="true"
-        className="h-4 w-4 text-slate-900"
+        className="h-4 w-4"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -83,7 +78,7 @@ const valueProps = [
     icon: (
       <svg
         aria-hidden="true"
-        className="h-4 w-4 text-slate-900"
+        className="h-4 w-4"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -160,23 +155,27 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
   const isRegister = mode === 'register'
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center px-4 pt-16 pb-10 sm:px-6">
-      <div className="absolute top-4 right-4 sm:top-6 sm:right-6">
+    <div className="relative flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 pt-16 pb-10 sm:px-6">
+      <div className="absolute top-4 right-4 z-20 sm:top-6 sm:right-6">
         <ThemeToggle variant="floating" />
       </div>
-      <div className="w-full max-w-4xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+
+      <div className="relative w-full max-w-5xl overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-2xl">
         <div className="grid grid-cols-1 lg:grid-cols-12">
           {/* Primary auth form (first on mobile so keyboards never obstruct the submit button) */}
           <div className="p-6 sm:p-8 lg:col-span-7 lg:p-10">
-            <div className="mb-6 flex items-center gap-3">
-              <MaileyLogo className="h-10 w-10 shrink-0 shadow-xs" />
+            <div className="mb-7 flex items-start gap-4">
+              <MaileyLogo className="h-12 w-12 shrink-0 shadow-xs" />
               <div>
-                <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+                <p className="text-[11px] font-semibold tracking-[0.18em] text-slate-400 uppercase">
+                  Mailey
+                </p>
+                <h1 className="mt-0.5 text-2xl leading-tight font-bold tracking-tight text-slate-900 sm:text-[1.7rem]">
                   {isRegister
                     ? 'Start catching every inquiry'
                     : 'Welcome back to Mailey'}
                 </h1>
-                <p className="text-xs text-slate-500 sm:text-sm">
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
                   {isRegister
                     ? 'Create your account and go live in about two minutes.'
                     : 'Sign in to check your forms, inbox, and leads.'}
@@ -187,16 +186,16 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
             <div
               role="group"
               aria-label="Authentication mode"
-              className="mb-6 grid grid-cols-2 rounded-xl bg-slate-100 p-1"
+              className="mb-6 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1"
             >
               <button
                 type="button"
                 aria-pressed={!isRegister}
                 onClick={() => switchMode('login')}
-                className={`rounded-lg py-2 text-sm font-medium transition ${
+                className={`rounded-lg py-2 text-sm font-semibold transition ${
                   !isRegister
                     ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
                 Sign in
@@ -205,10 +204,10 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
                 type="button"
                 aria-pressed={isRegister}
                 onClick={() => switchMode('register')}
-                className={`rounded-lg py-2 text-sm font-medium transition ${
+                className={`rounded-lg py-2 text-sm font-semibold transition ${
                   isRegister
                     ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
                 Create account
@@ -218,14 +217,28 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
             {error && (
               <div
                 role="alert"
-                className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+                className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
               >
-                {error}
+                <svg
+                  aria-hidden="true"
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="12" cy="12" r="10" />
+                  <path d="M12 8v4" />
+                  <path d="M12 16h.01" />
+                </svg>
+                <span>{error}</span>
               </div>
             )}
 
             <form ref={formRef} onSubmit={handleSubmit} className="space-y-5">
-              <div>
+              <div className="mailey-field">
                 <label
                   htmlFor="email"
                   className="block text-sm font-medium text-slate-800"
@@ -234,26 +247,44 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
                 </label>
                 <span
                   id="email-hint"
-                  className="mt-0.5 mb-1.5 block text-xs text-slate-500"
+                  className="mt-0.5 block text-xs text-slate-500"
                 >
-                  Format: you@example.com
+                  We&apos;ll send your verification link here.
                 </span>
-                <input
-                  id="email"
-                  name="email"
-                  type="email"
-                  autoComplete="username"
-                  spellCheck={false}
-                  enterKeyHint="next"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  aria-describedby="email-hint"
-                  data-error="email-error"
-                  placeholder="you@example.com"
-                  className="mailey-input block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-2xs transition focus:border-slate-900"
-                />
-                <p id="email-error" className="field-error-msg mt-1.5 text-xs text-red-600">
+                <div className="relative mt-1.5">
+                  <svg
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <rect width="20" height="16" x="2" y="4" rx="2" />
+                    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                  </svg>
+                  <input
+                    id="email"
+                    name="email"
+                    type="email"
+                    autoComplete="username"
+                    spellCheck={false}
+                    enterKeyHint="next"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    aria-describedby="email-hint"
+                    data-error="email-error"
+                    placeholder="you@example.com"
+                    className="mailey-input block w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-3.5 pl-10 text-sm text-slate-900 shadow-2xs transition focus:border-slate-900"
+                  />
+                </div>
+                <p
+                  id="email-error"
+                  className="field-error-msg mt-1.5 text-xs text-red-600"
+                >
                   <span role="img" aria-label="Error">
                     !
                   </span>{' '}
@@ -261,50 +292,78 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
                 </p>
               </div>
 
-              <div>
-                <div className="flex items-center justify-between">
+              <div className="mailey-field">
+                <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor={isRegister ? 'new-password' : 'current-password'}
                     className="block text-sm font-medium text-slate-800"
                   >
                     Password
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((v) => !v)}
-                    aria-pressed={showPassword}
-                    className="text-xs font-medium text-slate-600 hover:text-slate-900"
-                  >
-                    {showPassword ? 'Hide password' : 'Show password'}
-                  </button>
+                  {isRegister && (
+                    <span className="text-xs text-slate-400">
+                      8+ characters
+                    </span>
+                  )}
                 </div>
                 {isRegister && (
                   <span
                     id="password-rules"
-                    className="mt-0.5 mb-1.5 block text-xs text-slate-500"
+                    className="mt-0.5 block text-xs text-slate-500"
                   >
                     Use at least 8 characters (up to 72).
                   </span>
                 )}
-                <input
-                  id={isRegister ? 'new-password' : 'current-password'}
-                  name={isRegister ? 'new-password' : 'current-password'}
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete={isRegister ? 'new-password' : 'current-password'}
-                  enterKeyHint="done"
-                  required
-                  minLength={isRegister ? 8 : undefined}
-                  maxLength={72}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  aria-describedby={isRegister ? 'password-rules' : undefined}
-                  data-error="password-error"
-                  placeholder={
-                    isRegister ? 'At least 8 characters' : 'Enter your password'
-                  }
-                  className="mailey-input mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-2xs transition focus:border-slate-900"
-                />
-                <p id="password-error" className="field-error-msg mt-1.5 text-xs text-red-600">
+                <div className="relative mt-1.5">
+                  <svg
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                  </svg>
+                  <input
+                    id={isRegister ? 'new-password' : 'current-password'}
+                    name={isRegister ? 'new-password' : 'current-password'}
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete={
+                      isRegister ? 'new-password' : 'current-password'
+                    }
+                    enterKeyHint="done"
+                    required
+                    minLength={isRegister ? 8 : undefined}
+                    maxLength={72}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    aria-describedby={isRegister ? 'password-rules' : undefined}
+                    data-error="password-error"
+                    placeholder={
+                      isRegister
+                        ? 'At least 8 characters'
+                        : 'Enter your password'
+                    }
+                    className="mailey-input block w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-16 pl-10 text-sm text-slate-900 shadow-2xs transition focus:border-slate-900"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-pressed={showPassword}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute top-1/2 right-2 -translate-y-1/2 rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+                  >
+                    {showPassword ? 'Hide' : 'Show'}
+                  </button>
+                </div>
+                <p
+                  id="password-error"
+                  className="field-error-msg mt-1.5 text-xs text-red-600"
+                >
                   <span role="img" aria-label="Error">
                     !
                   </span>{' '}
@@ -315,13 +374,15 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
               </div>
 
               {isRegister && (
-                <div>
+                <div className="mailey-field">
                   <label
                     htmlFor="referral-source"
                     className="block text-sm font-medium text-slate-800"
                   >
                     How did you hear about us?{' '}
-                    <span className="font-normal text-slate-400">(optional)</span>
+                    <span className="font-normal text-slate-400">
+                      (optional)
+                    </span>
                   </label>
                   <select
                     id="referral-source"
@@ -343,33 +404,51 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
               <button
                 type="submit"
                 disabled={submitting}
-                className="flex w-full items-center justify-center rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+                aria-busy={submitting}
+                className="group flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-slate-900/15 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {submitting
                   ? isRegister
-                    ? 'Creating account...'
-                    : 'Signing in...'
+                    ? 'Creating your account...'
+                    : 'Signing you in...'
                   : isRegister
-                    ? 'Create account'
+                    ? 'Create my account'
                     : 'Sign in'}
+                {!submitting && (
+                  <svg
+                    aria-hidden="true"
+                    className="h-4 w-4 transition group-hover:translate-x-0.5"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M5 12h14" />
+                    <path d="m13 6 6 6-6 6" />
+                  </svg>
+                )}
               </button>
 
               <p className="text-center text-xs leading-relaxed text-slate-500">
-                By continuing, you agree to Mailey&apos;s{' '}
+                {isRegister
+                  ? 'By creating an account, you agree to our '
+                  : 'By signing in, you agree to our '}
                 <a
-                  href={`${SITE_URL}/terms`}
+                  href="/terms"
                   target="_blank"
                   rel="noreferrer"
-                  className="font-medium text-slate-700 underline decoration-slate-300 underline-offset-2 hover:text-slate-900"
+                  className="font-semibold text-slate-700 underline decoration-slate-300 underline-offset-2 hover:text-slate-900"
                 >
                   Terms
                 </a>{' '}
                 and{' '}
                 <a
-                  href={`${SITE_URL}/privacy`}
+                  href="/privacy"
                   target="_blank"
                   rel="noreferrer"
-                  className="font-medium text-slate-700 underline decoration-slate-300 underline-offset-2 hover:text-slate-900"
+                  className="font-semibold text-slate-700 underline decoration-slate-300 underline-offset-2 hover:text-slate-900"
                 >
                   Privacy Policy
                 </a>
@@ -379,22 +458,29 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
           </div>
 
           {/* Right-hand value-prop panel (stacks below form on mobile) */}
-          <aside className="flex flex-col justify-between border-t border-slate-200 bg-slate-50/80 p-6 sm:p-8 lg:col-span-5 lg:border-t-0 lg:border-l lg:p-10">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">
-                Less plumbing. More inbox.
+          <aside className="code-surface relative flex flex-col justify-between overflow-hidden border-t border-slate-800 bg-slate-950 p-7 text-slate-100 sm:p-9 lg:col-span-5 lg:border-t-0 lg:border-l">
+            <div className="relative">
+              <h2 className="text-2xl leading-tight font-bold tracking-tight text-white sm:text-3xl">
+                Less plumbing.
+                <br />
+                More inbox.
               </h2>
-              <ul className="mt-6 space-y-5">
+              <p className="mt-3 text-sm leading-relaxed text-slate-300">
+                Turn any HTML form into clean, spam-free email notifications —
+                without a backend to babysit.
+              </p>
+
+              <ul className="mt-8 space-y-5">
                 {valueProps.map((item) => (
                   <li key={item.title} className="flex items-start gap-3.5">
-                    <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200/90 bg-slate-100/80">
+                    <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-sky-300">
                       {item.icon}
                     </div>
                     <div>
-                      <h3 className="text-sm font-semibold text-slate-900">
+                      <h3 className="text-sm font-semibold text-white">
                         {item.title}
                       </h3>
-                      <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                      <p className="mt-0.5 text-xs leading-relaxed text-slate-300">
                         {item.description}
                       </p>
                     </div>
@@ -403,8 +489,16 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
               </ul>
             </div>
 
-            <div className="mt-8 border-t border-slate-200 pt-5 text-xs text-slate-500">
-              Free forever tier · No credit card · Set up in minutes
+            <div className="relative mt-9 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-white/10 pt-5 text-[11px] font-medium text-slate-300">
+              <span>2-minute setup</span>
+              <span aria-hidden="true" className="text-slate-500">
+                ·
+              </span>
+              <span>250 free submissions / month</span>
+              <span aria-hidden="true" className="text-slate-500">
+                ·
+              </span>
+              <span>No credit card</span>
             </div>
           </aside>
         </div>

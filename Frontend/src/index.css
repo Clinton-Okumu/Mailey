@@ -270,7 +270,8 @@ input.mailey-input:user-valid {
   border-color: light-dark(#16a34a, #34d399);
 }
 
-input.mailey-input:user-invalid ~ .field-error-msg {
+input.mailey-input:user-invalid ~ .field-error-msg,
+.mailey-field:has(input.mailey-input:user-invalid) > .field-error-msg {
   display: block;
 }
 
