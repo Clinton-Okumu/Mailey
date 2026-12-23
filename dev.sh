@@ -2,12 +2,14 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BACKEND_DIR="$ROOT_DIR/Backend"
+BACKEND_BIN="${TMPDIR:-/tmp}/mailey-dev"
 
 # Load Backend/.env if present
-if [[ -f "$ROOT_DIR/Backend/.env" ]]; then
+if [[ -f "$BACKEND_DIR/.env" ]]; then
   set -a
   # shellcheck disable=SC1091
-  source "$ROOT_DIR/Backend/.env"
+  source "$BACKEND_DIR/.env"
   set +a
 fi
 
@@ -17,39 +19,143 @@ if [[ -z "${DATABASE_URL:-}" ]]; then
   exit 1
 fi
 
-PIDS=()
+WATCHER_PID=""
+EVENT_PIPE=""
+FRONTEND_PID=""
+BACKEND_PID=""
+BACKEND_STARTED=0
 
 cleanup() {
+  trap - INT TERM EXIT
   echo ""
   echo "Stopping Mailey dev servers..."
-  for pid in "${PIDS[@]:-}"; do
-    if kill -0 "$pid" 2>/dev/null; then
-      pkill -P "$pid" 2>/dev/null || true
-      kill "$pid" 2>/dev/null || true
-    fi
-  done
+  if [[ -n "$WATCHER_PID" ]] && kill -0 "$WATCHER_PID" 2>/dev/null; then
+    kill -TERM "$WATCHER_PID" 2>/dev/null || true
+  fi
+  if [[ -n "$FRONTEND_PID" ]] && kill -0 "$FRONTEND_PID" 2>/dev/null; then
+    pkill -TERM -P "$FRONTEND_PID" 2>/dev/null || true
+    kill -TERM "$FRONTEND_PID" 2>/dev/null || true
+  fi
+  if [[ -n "$BACKEND_PID" ]] && kill -0 "$BACKEND_PID" 2>/dev/null; then
+    pkill -TERM -P "$BACKEND_PID" 2>/dev/null || true
+    kill -TERM "$BACKEND_PID" 2>/dev/null || true
+    wait "$BACKEND_PID" 2>/dev/null || true
+  fi
+  if [[ -n "$EVENT_PIPE" ]]; then
+    exec 3>&- 2>/dev/null || true
+    rm -f "$EVENT_PIPE"
+  fi
   wait 2>/dev/null || true
+  echo "Stopped."
 }
-
 trap cleanup INT TERM EXIT
 
+build_backend() {
+  echo "[backend]  building..."
+  if ! (cd "$BACKEND_DIR" && go build -o "$BACKEND_BIN" .); then
+    echo "[backend]  build failed — keeping previous version running. Fix the error and save to reload."
+    return 1
+  fi
+  return 0
+}
+
+run_backend() {
+  cd "$BACKEND_DIR"
+  if [[ -f .env ]]; then
+    set -a
+    # shellcheck disable=SC1091
+    source .env
+    set +a
+  fi
+  exec "$BACKEND_BIN"
+}
+
+start_backend() {
+  (run_backend) > >(awk '{print "[backend]  " $0; fflush()}') 2>&1 &
+  BACKEND_PID=$!
+  BACKEND_STARTED=1
+}
+
+stop_backend() {
+  if [[ -n "$BACKEND_PID" ]] && kill -0 "$BACKEND_PID" 2>/dev/null; then
+    pkill -TERM -P "$BACKEND_PID" 2>/dev/null || true
+    kill -TERM "$BACKEND_PID" 2>/dev/null || true
+    for _ in $(seq 1 50); do
+      kill -0 "$BACKEND_PID" 2>/dev/null || break
+      sleep 0.1
+    done
+    if kill -0 "$BACKEND_PID" 2>/dev/null; then
+      pkill -KILL -P "$BACKEND_PID" 2>/dev/null || true
+      kill -KILL "$BACKEND_PID" 2>/dev/null || true
+    fi
+    wait "$BACKEND_PID" 2>/dev/null || true
+  fi
+  BACKEND_PID=""
+  BACKEND_STARTED=0
+}
+
 echo "Building Mailey Backend..."
-(cd "$ROOT_DIR/Backend" && go build -o /tmp/mailey-dev .)
+if build_backend; then
+  INITIAL_BUILD_OK=1
+else
+  INITIAL_BUILD_OK=0
+  echo "[backend]  initial build failed; waiting for changes..."
+fi
+
+# Watch Backend/ for changes and reload the Go server. Vite already hot-reloads Frontend/.
+if command -v inotifywait >/dev/null 2>&1; then
+  EVENT_PIPE="$(mktemp -u "${TMPDIR:-/tmp}/mailey-dev-events.XXXXXX")"
+  mkfifo "$EVENT_PIPE"
+  exec 3<> "$EVENT_PIPE"
+  inotifywait -m -r \
+    -e close_write,create,delete,move \
+    --format '%w%f' \
+    --exclude '(^|/)(\.git|node_modules|dist)(/|$)' \
+    "$BACKEND_DIR" > "$EVENT_PIPE" 2>/dev/null &
+  WATCHER_PID=$!
+else
+  echo "[backend]  inotifywait not found — backend hot reload disabled (install inotify-tools)."
+fi
 
 echo "Starting Mailey Backend (http://localhost:${PORT:-8080}) and Frontend (http://localhost:5173)..."
 
-(cd "$ROOT_DIR/Backend" && exec /tmp/mailey-dev) > >(awk '{print "[backend]  " $0; fflush()}') 2>&1 &
-PIDS+=($!)
-
 (cd "$ROOT_DIR/Frontend" && exec ./node_modules/.bin/vite) > >(awk '{print "[frontend] " $0; fflush()}') 2>&1 &
-PIDS+=($!)
+FRONTEND_PID=$!
 
-# Wait until either process exits
+if [[ "$INITIAL_BUILD_OK" -eq 1 ]]; then
+  start_backend
+  echo "[backend]  running (hot reload active)"
+fi
+
 while true; do
-  for pid in "${PIDS[@]}"; do
-    if ! kill -0 "$pid" 2>/dev/null; then
-      exit 0
+  if [[ -n "$WATCHER_PID" ]]; then
+    if IFS= read -t 1 -r changed <&3; then
+      case "$changed" in
+        *.go|*.env|*/go.mod|*/go.sum)
+          # Debounce rapid save events (editors often emit several writes).
+          sleep 0.15
+          while IFS= read -t 0.05 -r _ <&3; do :; done
+          echo "[backend]  change detected: ${changed#"$ROOT_DIR"/} — reloading..."
+          if build_backend; then
+            stop_backend
+            start_backend
+            echo "[backend]  reloaded"
+          fi
+          ;;
+      esac
     fi
-  done
-  sleep 1
+  else
+    sleep 1
+  fi
+
+  if [[ "$BACKEND_STARTED" -eq 1 ]] && ! kill -0 "$BACKEND_PID" 2>/dev/null; then
+    echo "[backend]  process exited — waiting for file changes to reload."
+    BACKEND_STARTED=0
+    BACKEND_PID=""
+  fi
+
+  if ! kill -0 "$FRONTEND_PID" 2>/dev/null; then
+    echo "[frontend] exited; stopping dev servers."
+    exit 0
+  fi
 done

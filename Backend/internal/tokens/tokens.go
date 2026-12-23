@@ -19,10 +19,11 @@ var (
 )
 
 type SessionClaims struct {
-	UserID string `json:"sub"`
-	Email  string `json:"email"`
-	Exp    int64  `json:"exp"`
-	Iat    int64  `json:"iat"`
+	UserID       string `json:"sub"`
+	Email        string `json:"email"`
+	TokenVersion int    `json:"tv"`
+	Exp          int64  `json:"exp"`
+	Iat          int64  `json:"iat"`
 }
 
 type jwtHeader struct {
@@ -31,16 +32,17 @@ type jwtHeader struct {
 }
 
 // SignSessionJWT signs a compact HS256 JWT using only the Go standard library.
-func SignSessionJWT(secret []byte, userID, email string, ttl time.Duration) (string, error) {
+func SignSessionJWT(secret []byte, userID, email string, tokenVersion int, ttl time.Duration) (string, error) {
 	if len(secret) == 0 {
 		return "", errors.New("jwt secret is empty")
 	}
 	now := time.Now().UTC()
 	claims := SessionClaims{
-		UserID: userID,
-		Email:  email,
-		Iat:    now.Unix(),
-		Exp:    now.Add(ttl).Unix(),
+		UserID:       userID,
+		Email:        email,
+		TokenVersion: tokenVersion,
+		Iat:          now.Unix(),
+		Exp:          now.Add(ttl).Unix(),
 	}
 
 	headerBytes, err := json.Marshal(jwtHeader{Alg: "HS256", Typ: "JWT"})

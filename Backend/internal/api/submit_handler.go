@@ -29,6 +29,7 @@ var reservedFields = map[string]struct{}{
 	"honeypot":   {},
 	"_gotcha":    {},
 	"replyto":    {},
+	"email":      {},
 }
 
 type SubmitHandler struct {
@@ -450,8 +451,8 @@ func extractRequestHost(r *http.Request) string {
 func sanitizeSingleLine(s string) string {
 	s = strings.ReplaceAll(s, "\r", " ")
 	s = strings.ReplaceAll(s, "\n", " ")
-	if len(s) > 200 {
-		return s[:200]
+	if runes := []rune(s); len(runes) > 200 {
+		return string(runes[:200])
 	}
 	return s
 }

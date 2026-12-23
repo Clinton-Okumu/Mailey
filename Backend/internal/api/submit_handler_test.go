@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Clinton-Okumu/Mailey/Backend/internal/ai"
 	"github.com/Clinton-Okumu/Mailey/Backend/internal/mailer"
@@ -20,17 +21,21 @@ import (
 )
 
 type mockKeyStore struct {
-	key             *store.AccessKeyWithOwner
-	lookupCalls     int
-	incrementCalls  int
-	decrementCalls  int
-	resetCalls      int
-	allowIncrement  bool
+	key            *store.AccessKeyWithOwner
+	lookupCalls    int
+	incrementCalls int
+	decrementCalls int
+	resetCalls     int
+	allowIncrement bool
 }
 
-func (m *mockKeyStore) CreateKey(context.Context, *store.AccessKey) error                     { return nil }
-func (m *mockKeyStore) ListKeysByUser(context.Context, string) ([]*store.AccessKey, error)    { return nil, nil }
-func (m *mockKeyStore) GetKeyByID(context.Context, string, string) (*store.AccessKey, error)  { return nil, nil }
+func (m *mockKeyStore) CreateKey(context.Context, *store.AccessKey) error { return nil }
+func (m *mockKeyStore) ListKeysByUser(context.Context, string) ([]*store.AccessKey, error) {
+	return nil, nil
+}
+func (m *mockKeyStore) GetKeyByID(context.Context, string, string) (*store.AccessKey, error) {
+	return nil, nil
+}
 func (m *mockKeyStore) UpdateKey(context.Context, string, string, store.KeyUpdate) (*store.AccessKey, error) {
 	return nil, nil
 }
@@ -279,5 +284,20 @@ func TestSubmitAIFailOpenAndMailerRollback(t *testing.T) {
 	}
 	if ks.incrementCalls != 1 || ks.decrementCalls != 1 {
 		t.Fatalf("expected 1 increment and 1 rollback decrement, got inc=%d dec=%d", ks.incrementCalls, ks.decrementCalls)
+	}
+}
+
+func TestSanitizeSingleLineTruncatesValidUTF8(t *testing.T) {
+	input := strings.Repeat("é", 250) + "\r\nline"
+	got := sanitizeSingleLine(input)
+
+	if !utf8.ValidString(got) {
+		t.Fatalf("expected valid UTF-8 after truncation, got invalid bytes")
+	}
+	if n := utf8.RuneCountInString(got); n > 200 {
+		t.Fatalf("expected at most 200 runes, got %d", n)
+	}
+	if strings.ContainsAny(got, "\r\n") {
+		t.Fatalf("expected CR/LF to be stripped, got %q", got)
 	}
 }

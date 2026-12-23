@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/Clinton-Okumu/Mailey/Backend/internal/store"
 	"github.com/Clinton-Okumu/Mailey/Backend/internal/tokens"
 	"github.com/Clinton-Okumu/Mailey/Backend/internal/utils"
 )
@@ -21,10 +22,11 @@ const (
 // AuthMiddleware verifies the JWT session from the HTTP-only cookie or Authorization header.
 type AuthMiddleware struct {
 	jwtSecret []byte
+	users     store.UserStore
 }
 
-func NewAuthMiddleware(jwtSecret []byte) *AuthMiddleware {
-	return &AuthMiddleware{jwtSecret: jwtSecret}
+func NewAuthMiddleware(jwtSecret []byte, users store.UserStore) *AuthMiddleware {
+	return &AuthMiddleware{jwtSecret: jwtSecret, users: users}
 }
 
 func (m *AuthMiddleware) RequireAuth(next http.Handler) http.Handler {
@@ -39,6 +41,15 @@ func (m *AuthMiddleware) RequireAuth(next http.Handler) http.Handler {
 		if err != nil {
 			utils.WriteJSONError(w, http.StatusUnauthorized, "invalid or expired session")
 			return
+		}
+
+		// Reject tokens minted before a session-invalidating event (e.g. password change).
+		if m.users != nil {
+			version, err := m.users.GetTokenVersion(r.Context(), claims.UserID)
+			if err != nil || version != claims.TokenVersion {
+				utils.WriteJSONError(w, http.StatusUnauthorized, "invalid or expired session")
+				return
+			}
 		}
 
 		ctx := context.WithValue(r.Context(), userIDContextKey, claims.UserID)

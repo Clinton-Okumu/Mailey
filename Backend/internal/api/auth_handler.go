@@ -19,6 +19,16 @@ import (
 
 const sessionTTL = 7 * 24 * time.Hour
 
+// dummyPasswordHash is compared against when a login email is unknown so that
+// response timing does not reveal whether an account exists.
+var dummyPasswordHash = func() []byte {
+	h, err := bcrypt.GenerateFromPassword([]byte("mailey-timing-equalizer"), bcrypt.DefaultCost)
+	if err != nil {
+		return nil
+	}
+	return h
+}()
+
 type AuthHandler struct {
 	users        store.UserStore
 	keys         store.KeyStore
@@ -164,6 +174,12 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 
 	user, err := h.users.GetUserByEmail(r.Context(), email)
 	if err != nil {
+		if !errors.Is(err, store.ErrNotFound) {
+			h.logger.Error("lookup user failed", "error", err)
+			utils.WriteJSONError(w, http.StatusInternalServerError, "failed to start session")
+			return
+		}
+		_ = bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte(req.Password))
 		utils.WriteJSONError(w, http.StatusUnauthorized, "invalid email or password")
 		return
 	}
@@ -307,6 +323,16 @@ func (h *AuthHandler) HandleChangePassword(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	// Password change bumps token_version, invalidating all existing sessions.
+	// Re-issue a fresh session cookie so the current client stays logged in.
+	if updated, err := h.users.GetUserByID(r.Context(), userID); err == nil {
+		if _, err := h.setSessionCookie(w, updated); err != nil {
+			h.logger.Error("re-sign session after password change failed", "user_id", userID, "error", err)
+		}
+	} else {
+		h.logger.Error("reload user after password change failed", "user_id", userID, "error", err)
+	}
+
 	_ = utils.WriteJSON(w, http.StatusOK, utils.Envelope{
 		"success": true,
 		"message": "Password updated successfully.",
@@ -323,15 +349,33 @@ func (h *AuthHandler) HandleExportData(w http.ResponseWriter, r *http.Request) {
 
 	var keys []*store.AccessKey
 	if h.keys != nil {
-		keys, _ = h.keys.ListKeysByUser(r.Context(), userID)
+		var err error
+		keys, err = h.keys.ListKeysByUser(r.Context(), userID)
+		if err != nil {
+			h.logger.Error("export access keys failed", "user_id", userID, "error", err)
+			utils.WriteJSONError(w, http.StatusInternalServerError, "failed to export data")
+			return
+		}
 	}
 	var subs []*store.Submission
 	if h.submissions != nil {
-		subs, _ = h.submissions.ListSubmissions(r.Context(), userID, "all", "", 200)
+		var err error
+		subs, err = h.submissions.ListSubmissions(r.Context(), userID, "all", "", 200)
+		if err != nil {
+			h.logger.Error("export submissions failed", "user_id", userID, "error", err)
+			utils.WriteJSONError(w, http.StatusInternalServerError, "failed to export data")
+			return
+		}
 	}
 	var leads []*store.Lead
 	if h.leads != nil {
-		leads, _ = h.leads.ListLeads(r.Context(), userID, "all", "all", "")
+		var err error
+		leads, err = h.leads.ListLeads(r.Context(), userID, "all", "all", "")
+		if err != nil {
+			h.logger.Error("export leads failed", "user_id", userID, "error", err)
+			utils.WriteJSONError(w, http.StatusInternalServerError, "failed to export data")
+			return
+		}
 	}
 
 	_ = utils.WriteJSON(w, http.StatusOK, utils.Envelope{
@@ -433,23 +477,6 @@ func (h *AuthHandler) HandleResendVerification(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	if h.keys != nil {
-		if pubKey, keyErr := tokens.GeneratePublicKey(); keyErr == nil {
-			starterKey := &store.AccessKey{
-				UserID:         user.ID,
-				Label:          "Default Form",
-				PublicKey:      pubKey,
-				RecipientEmail: user.Email,
-				AllowedDomains: []string{},
-				MonthlyLimit:   250,
-				AIEnabled:      false,
-			}
-			if err := h.keys.CreateKey(r.Context(), starterKey); err != nil {
-				h.logger.Warn("failed to create starter access key on register", "user_id", user.ID, "error", err)
-			}
-		}
-	}
-
 	if err := h.sendVerificationEmail(r, user.Email, verifyToken); err != nil {
 		h.logger.Error("resend verification email failed", "user_id", user.ID, "error", err)
 		utils.WriteJSONError(w, http.StatusBadGateway, "failed to send verification email")
@@ -477,7 +504,7 @@ func (h *AuthHandler) sendVerificationEmail(r *http.Request, recipient, verifyTo
 }
 
 func (h *AuthHandler) setSessionCookie(w http.ResponseWriter, user *store.User) (string, error) {
-	jwtToken, err := tokens.SignSessionJWT(h.jwtSecret, user.ID, user.Email, sessionTTL)
+	jwtToken, err := tokens.SignSessionJWT(h.jwtSecret, user.ID, user.Email, user.TokenVersion, sessionTTL)
 	if err != nil {
 		return "", err
 	}

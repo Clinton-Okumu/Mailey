@@ -39,6 +39,7 @@ type User struct {
 	Timezone          string     `json:"timezone"`
 	EmailPrefs        EmailPrefs `json:"email_prefs"`
 	CreatedAt         time.Time  `json:"created_at"`
+	TokenVersion      int        `json:"-"`
 }
 
 type ProfileUpdate struct {
@@ -55,6 +56,7 @@ type UserStore interface {
 	UpdateVerificationToken(ctx context.Context, userID, token string) error
 	UpdateProfile(ctx context.Context, userID string, update ProfileUpdate) (*User, error)
 	UpdatePasswordHash(ctx context.Context, userID, newHash string) error
+	GetTokenVersion(ctx context.Context, userID string) (int, error)
 	DeleteUser(ctx context.Context, userID string) error
 }
 
@@ -81,6 +83,7 @@ func scanUser(row pgx.Row) (*User, error) {
 		&u.Timezone,
 		&rawPrefs,
 		&u.CreatedAt,
+		&u.TokenVersion,
 	)
 	if err != nil {
 		return nil, err
@@ -95,7 +98,7 @@ func scanUser(row pgx.Row) (*User, error) {
 	return &u, nil
 }
 
-const userSelectCols = `id, email, password_hash, email_verified, verification_token, plan, referral_source, full_name, timezone, email_prefs, created_at`
+const userSelectCols = `id, email, password_hash, email_verified, verification_token, plan, referral_source, full_name, timezone, email_prefs, created_at, token_version`
 
 func (s *PostgresUserStore) CreateUser(ctx context.Context, email, passwordHash, verificationToken string, referralSource *string) (*User, error) {
 	query := `
@@ -187,7 +190,7 @@ func (s *PostgresUserStore) UpdateProfile(ctx context.Context, userID string, up
 }
 
 func (s *PostgresUserStore) UpdatePasswordHash(ctx context.Context, userID, newHash string) error {
-	tag, err := s.db.Exec(ctx, `UPDATE users SET password_hash = $2 WHERE id = $1`, userID, newHash)
+	tag, err := s.db.Exec(ctx, `UPDATE users SET password_hash = $2, token_version = token_version + 1 WHERE id = $1`, userID, newHash)
 	if err != nil {
 		return err
 	}
@@ -195,6 +198,18 @@ func (s *PostgresUserStore) UpdatePasswordHash(ctx context.Context, userID, newH
 		return ErrNotFound
 	}
 	return nil
+}
+
+func (s *PostgresUserStore) GetTokenVersion(ctx context.Context, userID string) (int, error) {
+	var version int
+	err := s.db.QueryRow(ctx, `SELECT token_version FROM users WHERE id = $1`, userID).Scan(&version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	if err != nil {
+		return 0, err
+	}
+	return version, nil
 }
 
 func (s *PostgresUserStore) DeleteUser(ctx context.Context, userID string) error {

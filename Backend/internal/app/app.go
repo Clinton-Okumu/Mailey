@@ -70,6 +70,9 @@ func LoadConfig() (Config, error) {
 		}
 		cfg.JWTSecret = "mailey-dev-secret-change-in-production"
 	}
+	if cfg.Env == "production" && len(cfg.JWTSecret) < 32 {
+		return cfg, errors.New("JWT_SECRET must be at least 32 characters in production")
+	}
 
 	rawOrigins := strings.TrimSpace(os.Getenv("CORS_ALLOWED_ORIGINS"))
 	if rawOrigins == "" {
@@ -132,7 +135,7 @@ func NewApplication(ctx context.Context, cfg Config, logger *slog.Logger) (*Appl
 		SubmissionHandler: api.NewSubmissionHandler(submissionStore, logger),
 		LeadHandler:       api.NewLeadHandler(leadStore, logger),
 		SubmitHandler:     api.NewSubmitHandler(keyStore, submissionStore, leadStore, mailProvider, classifier, keyLimiter, logger),
-		AuthMW:        middleware.NewAuthMiddleware(jwtSecret),
+		AuthMW:        middleware.NewAuthMiddleware(jwtSecret, userStore),
 		IPLimiter:     ipLimiter,
 		KeyLimiter:    keyLimiter,
 	}, nil

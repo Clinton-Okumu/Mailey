@@ -8,7 +8,7 @@ import (
 
 func TestSessionJWTRoundTripAndTamperDetection(t *testing.T) {
 	secret := []byte("super-secret-test-key")
-	tok, err := SignSessionJWT(secret, "user-123", "dev@example.com", time.Hour)
+	tok, err := SignSessionJWT(secret, "user-123", "dev@example.com", 7, time.Hour)
 	if err != nil {
 		t.Fatalf("SignSessionJWT failed: %v", err)
 	}
@@ -17,7 +17,7 @@ func TestSessionJWTRoundTripAndTamperDetection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("VerifySessionJWT failed: %v", err)
 	}
-	if claims.UserID != "user-123" || claims.Email != "dev@example.com" {
+	if claims.UserID != "user-123" || claims.Email != "dev@example.com" || claims.TokenVersion != 7 {
 		t.Fatalf("unexpected claims: %+v", claims)
 	}
 
@@ -27,7 +27,7 @@ func TestSessionJWTRoundTripAndTamperDetection(t *testing.T) {
 	}
 
 	// Expired token must fail
-	expired, err := SignSessionJWT(secret, "user-123", "dev@example.com", -time.Second)
+	expired, err := SignSessionJWT(secret, "user-123", "dev@example.com", 7, -time.Second)
 	if err != nil {
 		t.Fatalf("SignSessionJWT failed: %v", err)
 	}
