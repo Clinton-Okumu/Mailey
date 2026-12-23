@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { api, ApiError, type User } from '../lib/api'
 import { useUserInvalidSync } from '../lib/useUserInvalidSync'
 import { MaileyLogo } from './MaileyLogo'
+import { ThemeToggle } from './ThemeToggle'
 
 interface AuthViewProps {
   onAuthenticated: (user: User, notice?: string) => void
@@ -16,9 +17,9 @@ const SITE_URL = (import.meta.env.VITE_SITE_URL || 'https://mailey.dev').replace
 
 const valueProps = [
   {
-    title: 'Zero Payload Storage',
+    title: 'Forms, minus the backend',
     description:
-      'Stateless by design. Submissions go straight to your inbox and are never saved in a database.',
+      'Point an HTML form at Mailey and get clean email notifications. No servers, no database, no glue code.',
     icon: (
       <svg
         aria-hidden="true"
@@ -36,9 +37,9 @@ const valueProps = [
     ),
   },
   {
-    title: '2-Minute HTML Setup',
+    title: 'Live in two minutes',
     description:
-      'Point any static <form> or fetch() call at Mailey with your public ml_live_ key. No backend or SDK.',
+      'Drop in your public key, add one endpoint, and start receiving submissions — no SDK or build step.',
     icon: (
       <svg
         aria-hidden="true"
@@ -56,9 +57,9 @@ const valueProps = [
     ),
   },
   {
-    title: 'Built-in Spam & AI Triage',
+    title: 'Spam stays out',
     description:
-      'Honeypot filtering, domain locking, and optional fail-open AI lead tagging with mailto: reply drafts.',
+      'Smart honeypots, domain locks, and optional AI triage keep bots and junk out of your inbox.',
     icon: (
       <svg
         aria-hidden="true"
@@ -76,9 +77,9 @@ const valueProps = [
     ),
   },
   {
-    title: 'Free Forever Tier',
+    title: 'Free to start, kind to your wallet',
     description:
-      '250 submissions/month per access key with direct Reply-To headers and clean HTML email formatting.',
+      '250 submissions every month on the free tier, with direct Reply-To headers and crisp HTML emails.',
     icon: (
       <svg
         aria-hidden="true"
@@ -148,7 +149,7 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
         setError(err.message)
       } else {
         setError(
-          'Unable to reach the Mailey API. Check that the backend is running.',
+          "We couldn't reach Mailey. Check your connection and try again.",
         )
       }
     } finally {
@@ -159,7 +160,10 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
   const isRegister = mode === 'register'
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center px-4 py-10 sm:px-6">
+    <div className="relative flex min-h-screen flex-col items-center justify-center px-4 pt-16 pb-10 sm:px-6">
+      <div className="absolute top-4 right-4 sm:top-6 sm:right-6">
+        <ThemeToggle variant="floating" />
+      </div>
       <div className="w-full max-w-4xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="grid grid-cols-1 lg:grid-cols-12">
           {/* Primary auth form (first on mobile so keyboards never obstruct the submit button) */}
@@ -169,11 +173,13 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
               <div>
                 <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
                   {isRegister
-                    ? 'Create your Mailey account'
-                    : 'Sign in to Mailey'}
+                    ? 'Start catching every inquiry'
+                    : 'Welcome back to Mailey'}
                 </h1>
                 <p className="text-xs text-slate-500 sm:text-sm">
-                  Start receiving static form submissions in minutes.
+                  {isRegister
+                    ? 'Create your account and go live in about two minutes.'
+                    : 'Sign in to check your forms, inbox, and leads.'}
                 </p>
               </div>
             </div>
@@ -376,7 +382,7 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
           <aside className="flex flex-col justify-between border-t border-slate-200 bg-slate-50/80 p-6 sm:p-8 lg:col-span-5 lg:border-t-0 lg:border-l lg:p-10">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
-                Why Mailey?
+                Less plumbing. More inbox.
               </h2>
               <ul className="mt-6 space-y-5">
                 {valueProps.map((item) => (
@@ -398,7 +404,7 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
             </div>
 
             <div className="mt-8 border-t border-slate-200 pt-5 text-xs text-slate-500">
-              No credit card required · Stateless Go backend
+              Free forever tier · No credit card · Set up in minutes
             </div>
           </aside>
         </div>

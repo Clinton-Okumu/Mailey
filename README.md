@@ -59,7 +59,7 @@ Mailey/
    ```
 
    Set `DATABASE_URL` in `Backend/.env` (for example, `postgres://localhost:5432/mailey_db?sslmode=disable`).
-   To send real emails, set `RESEND_API_KEY` and `MAIL_FROM`. Leaving `RESEND_API_KEY` empty uses the local `LogProvider` and prints outbound emails to stdout.
+   To send real emails, set `RESEND_API_KEY` and `MAIL_FROM` (the sender domain must be verified in Resend, or use `onboarding@resend.dev` while testing). Leaving `RESEND_API_KEY` empty uses the local `LogProvider` and prints each outbound email, including its text body and verification link, to the backend log.
 
 3. Install frontend dependencies:
 

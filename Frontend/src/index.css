@@ -1,7 +1,42 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
 :root {
   color-scheme: light dark;
+
+  /* Tailwind utilities resolve named colors to these custom properties.
+     light-dark() switches them from the resolved color-scheme property. */
+  --color-white: light-dark(#ffffff, #111827);
+  --color-slate-50: light-dark(oklch(98.4% 0.003 247.858), #0b1120);
+  --color-slate-100: light-dark(oklch(96.8% 0.007 247.896), #1e293b);
+  --color-slate-200: light-dark(oklch(92.9% 0.013 255.508), #334155);
+  --color-slate-300: light-dark(oklch(86.9% 0.022 252.894), #475569);
+  --color-slate-400: light-dark(oklch(70.4% 0.04 256.788), #64748b);
+  --color-slate-500: light-dark(oklch(55.4% 0.046 257.417), #94a3b8);
+  --color-slate-600: light-dark(oklch(44.6% 0.043 257.281), #cbd5e1);
+  --color-slate-700: light-dark(oklch(37.2% 0.044 257.287), #e2e8f0);
+  --color-slate-800: light-dark(oklch(27.9% 0.041 260.031), #f1f5f9);
+  --color-slate-900: light-dark(oklch(20.8% 0.042 265.755), #f8fafc);
+  --color-slate-950: light-dark(oklch(12.9% 0.042 264.695), #ffffff);
+
+  --color-emerald-50: light-dark(oklch(97.9% 0.021 166.113), #062e22);
+  --color-emerald-200: light-dark(oklch(90.5% 0.093 164.15), #065f46);
+  --color-emerald-500: light-dark(oklch(69.6% 0.17 162.48), #34d399);
+  --color-emerald-700: light-dark(oklch(50.8% 0.118 165.612), #6ee7b7);
+  --color-emerald-800: light-dark(oklch(43.2% 0.095 166.913), #a7f3d0);
+  --color-emerald-950: light-dark(oklch(26.2% 0.051 172.552), #d1fae5);
+
+  --color-red-50: light-dark(oklch(97.1% 0.013 17.38), #2a1215);
+  --color-red-200: light-dark(oklch(88.5% 0.062 18.334), #7f1d1d);
+  --color-red-600: light-dark(oklch(57.7% 0.245 27.325), #f87171);
+  --color-red-700: light-dark(oklch(50.5% 0.213 27.518), #fca5a5);
+  --color-red-950: light-dark(oklch(25.8% 0.092 26.042), #fee2e2);
+
+  --color-amber-500: light-dark(oklch(76.9% 0.188 70.08), #fbbf24);
 
   /* WCAG 2.5.8 minimum; coarse pointers bump this to 44px (2.5.5). */
   --target-size: 24px;
@@ -9,43 +44,18 @@
   scroll-padding-top: 5rem;
 }
 
+/* Map a manual <meta name="color-scheme"> override into the CSS cascade. */
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
 @media (pointer: coarse) {
   :root {
     --target-size: 44px;
-  }
-}
-
-/* Dark palette remap: Tailwind v4 utilities resolve named colors to these
-   custom properties, so overriding the tokens themes the whole dashboard. */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-white: #111827;
-    --color-slate-50: #0b1120;
-    --color-slate-100: #1e293b;
-    --color-slate-200: #334155;
-    --color-slate-300: #475569;
-    --color-slate-400: #64748b;
-    --color-slate-500: #94a3b8;
-    --color-slate-600: #cbd5e1;
-    --color-slate-700: #e2e8f0;
-    --color-slate-800: #f1f5f9;
-    --color-slate-900: #f8fafc;
-    --color-slate-950: #ffffff;
-
-    --color-emerald-50: #062e22;
-    --color-emerald-200: #065f46;
-    --color-emerald-500: #34d399;
-    --color-emerald-700: #6ee7b7;
-    --color-emerald-800: #a7f3d0;
-    --color-emerald-950: #d1fae5;
-
-    --color-red-50: #2a1215;
-    --color-red-200: #7f1d1d;
-    --color-red-600: #f87171;
-    --color-red-700: #fca5a5;
-    --color-red-950: #fee2e2;
-
-    --color-amber-500: #fbbf24;
   }
 }
 
@@ -97,6 +107,8 @@ li {
 
 body {
   overflow-wrap: break-word;
+  font-size-adjust: from-font;
+  line-height: 1.5;
 }
 
 :where(a, code) {
@@ -251,25 +263,15 @@ dialog::backdrop {
 /* Defer validation error styling until user has interacted with the field */
 input.mailey-input:user-invalid {
   border-color: #dc2626;
-  background-color: #fef2f2;
+  background-color: light-dark(#fef2f2, #3b1518);
 }
 
 input.mailey-input:user-valid {
-  border-color: #16a34a;
+  border-color: light-dark(#16a34a, #34d399);
 }
 
 input.mailey-input:user-invalid ~ .field-error-msg {
   display: block;
-}
-
-@media (prefers-color-scheme: dark) {
-  input.mailey-input:user-invalid {
-    background-color: #3b1518;
-  }
-
-  input.mailey-input:user-valid {
-    border-color: #34d399;
-  }
 }
 
 .field-error-msg {

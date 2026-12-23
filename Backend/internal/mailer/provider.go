@@ -30,11 +30,12 @@ func (p *LogProvider) Send(_ context.Context, msg EmailMessage) error {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	logger.Info("dev mailer: email logged (no RESEND_API_KEY configured)",
+	logger.Info("dev mailer: email logged, not sent (RESEND_API_KEY is not configured)",
 		"from", msg.From,
 		"to", msg.To,
 		"reply_to", msg.ReplyTo,
 		"subject", msg.Subject,
+		"body", msg.Text,
 	)
 	return nil
 }

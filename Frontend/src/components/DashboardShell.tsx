@@ -9,6 +9,7 @@ import type { User } from '../lib/api'
 import { dashboardSectionHref } from '../lib/dashboardNav'
 import { MaileyLogo } from './MaileyLogo'
 import { MobileNavDrawer, type MobileNavDrawerHandle } from './MobileNavDrawer'
+import { ThemeToggle } from './ThemeToggle'
 
 export type DashboardSection =
   | 'inbox'
@@ -165,35 +166,35 @@ const sectionTitles: Record<
 > = {
   inbox: {
     title: 'Inbox',
-    subtitle: 'Stateless delivery overview and live test endpoint.',
+    subtitle: 'A calm, clutter-free view of every submission.',
   },
   leads: {
     title: 'Leads',
-    subtitle: 'AI spam filtering, intent tagging, and mailto: reply drafts.',
+    subtitle: 'Turn conversations into your next customer.',
   },
   forms: {
     title: 'Forms',
-    subtitle: 'Create, domain-lock, and manage your ml_live_ access keys.',
+    subtitle: 'Your endpoints, keys, and domains — all in one place.',
   },
   workspace: {
     title: 'Workspace',
-    subtitle: 'Allowed domains, monthly quota capacity, and plan details.',
+    subtitle: 'Domains, quota, and plan at a glance.',
   },
   account: {
     title: 'Account',
-    subtitle: 'Email verification, recipient inbox, and session settings.',
+    subtitle: 'Profile, security, and the inbox you send to.',
   },
   'agent-access': {
     title: 'Agent access',
-    subtitle: 'Connect Cursor, Claude Code, Windsurf, or Gemini CLI via /llms.txt.',
+    subtitle: 'Let your coding agent set Mailey up for you.',
   },
   'whats-new': {
     title: "What's new",
-    subtitle: 'Recent Mailey releases, fixes, and upcoming roadmap items.',
+    subtitle: "Fresh updates and what we're shipping next.",
   },
   docs: {
     title: 'Docs',
-    subtitle: 'HTML form setup, magic fields, domain locks, and HTTP status codes.',
+    subtitle: 'Everything you need to ship your first form.',
   },
 }
 
@@ -389,6 +390,7 @@ export function DashboardShell({
           </svg>
           Docs
         </a>
+        <ThemeToggle />
         <a
           href={`${SITE_URL}/#contact`}
           target="_blank"

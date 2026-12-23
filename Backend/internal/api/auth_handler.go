@@ -140,8 +140,10 @@ func (h *AuthHandler) HandleRegister(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	notice := "Account created. Check your inbox to verify your email address before form submissions go live."
 	if err := h.sendVerificationEmail(r, user.Email, verifyToken); err != nil {
-		h.logger.Warn("failed to send verification email on register", "user_id", user.ID, "error", err)
+		h.logger.Error("failed to send verification email on register", "user_id", user.ID, "error", err)
+		notice = "Account created, but we couldn't send the verification email. Check Backend/.env mail settings, then resend it from Account."
 	}
 
 	jwtToken, err := h.setSessionCookie(w, user)
@@ -155,7 +157,7 @@ func (h *AuthHandler) HandleRegister(w http.ResponseWriter, r *http.Request) {
 		"success": true,
 		"user":    user,
 		"token":   jwtToken,
-		"message": "Account created. Please verify your email address before activating form submissions.",
+		"message": notice,
 	})
 }
 
@@ -479,7 +481,7 @@ func (h *AuthHandler) HandleResendVerification(w http.ResponseWriter, r *http.Re
 
 	if err := h.sendVerificationEmail(r, user.Email, verifyToken); err != nil {
 		h.logger.Error("resend verification email failed", "user_id", user.ID, "error", err)
-		utils.WriteJSONError(w, http.StatusBadGateway, "failed to send verification email")
+		utils.WriteJSONError(w, http.StatusBadGateway, "Couldn't send the verification email. Check that MAIL_FROM uses a verified domain in Resend and that RESEND_API_KEY is valid.")
 		return
 	}
 

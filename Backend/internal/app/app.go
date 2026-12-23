@@ -109,7 +109,7 @@ func NewApplication(ctx context.Context, cfg Config, logger *slog.Logger) (*Appl
 	if cfg.ResendAPIKey != "" {
 		mailProvider = mailer.NewResendProvider(cfg.ResendAPIKey, cfg.MailFrom)
 	} else {
-		logger.Warn("RESEND_API_KEY is not set; using dev LogProvider")
+		logger.Warn("RESEND_API_KEY is not set; emails will be printed to this log instead of sent. Set RESEND_API_KEY in Backend/.env to deliver real mail.")
 		mailProvider = &mailer.LogProvider{Logger: logger}
 	}
 
