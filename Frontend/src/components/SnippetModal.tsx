@@ -57,7 +57,7 @@ export function SnippetModal({ accessKey, onClose }: SnippetModalProps) {
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div
-            role="tablist"
+            role="group"
             aria-label="Snippet language"
             className="inline-flex rounded-xl bg-slate-100 p-1"
           >
@@ -71,8 +71,7 @@ export function SnippetModal({ accessKey, onClose }: SnippetModalProps) {
               <button
                 key={item.id}
                 type="button"
-                role="tab"
-                aria-selected={tab === item.id}
+                aria-pressed={tab === item.id}
                 onClick={() => setTab(item.id)}
                 className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
                   tab === item.id
@@ -94,7 +93,7 @@ export function SnippetModal({ accessKey, onClose }: SnippetModalProps) {
           </button>
         </div>
 
-        <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
+        <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-950 code-surface">
           <CodeBlock code={activeCode} language={codeLanguage} className="p-4" />
         </div>
 

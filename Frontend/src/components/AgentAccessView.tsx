@@ -94,7 +94,7 @@ export function AgentAccessView({ keys, onViewPlans }: AgentAccessViewProps) {
                     aria-label="Select form for agent prompt"
                     value={selectedKey?.id ?? ''}
                     onChange={(e) => setSelectedKeyId(e.target.value)}
-                    className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 focus:border-slate-900 focus:outline-none"
+                    className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 focus:border-slate-900"
                   >
                     {keys.map((k) => (
                       <option key={k.id} value={k.id}>
@@ -113,7 +113,7 @@ export function AgentAccessView({ keys, onViewPlans }: AgentAccessViewProps) {
               </div>
             </div>
 
-            <div className="mt-4 overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
+            <div className="mt-4 overflow-hidden rounded-xl border border-slate-800 bg-slate-950 code-surface">
               <CodeBlock code={agentPrompt} language="prompt" className="p-4" />
             </div>
           </div>

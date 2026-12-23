@@ -82,7 +82,7 @@ export function DocsView({ keys, onOpenForms }: DocsViewProps) {
               aria-label="Select form key for documentation examples"
               value={selectedKey?.id ?? ''}
               onChange={(e) => setSelectedKeyId(e.target.value)}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-slate-900 focus:outline-none"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-slate-900"
             >
               {keys.map((k) => (
                 <option key={k.id} value={k.id}>
@@ -115,10 +115,10 @@ export function DocsView({ keys, onOpenForms }: DocsViewProps) {
           </p>
         </div>
 
-        <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 shadow-2xs lg:col-span-8">
+        <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 code-surface shadow-2xs lg:col-span-8">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-2.5">
             <div
-              role="tablist"
+              role="group"
               aria-label="Documentation code format"
               className="inline-flex items-center gap-1"
             >
@@ -133,8 +133,7 @@ export function DocsView({ keys, onOpenForms }: DocsViewProps) {
                 <button
                   key={item.id}
                   type="button"
-                  role="tab"
-                  aria-selected={codeTab === item.id}
+                  aria-pressed={codeTab === item.id}
                   onClick={() => setCodeTab(item.id)}
                   className={`rounded-lg px-3 py-1 text-xs font-semibold transition ${
                     codeTab === item.id

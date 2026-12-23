@@ -116,7 +116,7 @@ export function WorkspaceView({
 
       {/* Horizontal underline tabs */}
       <div
-        role="tablist"
+        role="group"
         aria-label="Workspace settings tabs"
         className="flex items-center gap-1 overflow-x-auto border-b border-slate-200"
       >
@@ -136,8 +136,7 @@ export function WorkspaceView({
             <button
               key={item.id}
               type="button"
-              role="tab"
-              aria-selected={isCurrent}
+              aria-pressed={isCurrent}
               onClick={() => setTab(item.id)}
               className={`relative shrink-0 px-3.5 py-2.5 text-xs font-semibold transition sm:text-sm ${
                 isCurrent

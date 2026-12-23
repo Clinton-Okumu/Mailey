@@ -250,7 +250,7 @@ export function FormDetailView({
 
       {/* Underline tabs */}
       <div
-        role="tablist"
+        role="group"
         aria-label="Form editor tabs"
         className="flex items-center gap-1 border-b border-slate-200"
       >
@@ -265,8 +265,7 @@ export function FormDetailView({
             <button
               key={item.id}
               type="button"
-              role="tab"
-              aria-selected={isCurrent}
+              aria-pressed={isCurrent}
               onClick={() => setTab(item.id)}
               className={`relative px-3.5 py-2.5 text-xs font-semibold transition sm:text-sm ${
                 isCurrent
@@ -370,10 +369,10 @@ export function FormDetailView({
           </div>
 
           {/* Code snippet card */}
-          <section className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 shadow-2xs">
+          <section className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 code-surface shadow-2xs">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-4 py-2.5">
               <div
-                role="tablist"
+                role="group"
                 aria-label="Snippet language"
                 className="inline-flex items-center gap-1"
               >
@@ -388,8 +387,7 @@ export function FormDetailView({
                   <button
                     key={item.id}
                     type="button"
-                    role="tab"
-                    aria-selected={lang === item.id}
+                    aria-pressed={lang === item.id}
                     onClick={() => setLang(item.id)}
                     className={`rounded-lg px-3 py-1 text-xs font-semibold transition ${
                       lang === item.id
@@ -435,7 +433,7 @@ export function FormDetailView({
                 maxLength={100}
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
-                className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-slate-900"
               />
             </div>
 
@@ -458,7 +456,7 @@ export function FormDetailView({
                 value={domainsText}
                 onChange={(e) => setDomainsText(e.target.value)}
                 placeholder={'example.com\n*.example.com'}
-                className="block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+                className="block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-xs text-slate-900 focus:border-slate-900"
               />
             </div>
 

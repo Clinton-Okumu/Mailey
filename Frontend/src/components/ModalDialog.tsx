@@ -61,7 +61,7 @@ export function ModalDialog({
       {...({ closedby: 'any' } as Record<string, string>)}
       aria-labelledby={titleId}
       onClose={onClose}
-      className={`m-auto w-[calc(100%-2rem)] ${maxWidthClass} rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl`}
+      className={`ModalDialog m-auto w-[calc(100%-2rem)] ${maxWidthClass} rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl`}
     >
       <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-4">
         <div>

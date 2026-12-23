@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { AccessKey, Submission, SubmissionCounts } from '../lib/api'
+import { LoadingSpinner } from './Spinner'
 
 export type SubmissionTab = 'inbox' | 'spam' | 'all'
 
@@ -111,11 +112,15 @@ export function InboxSplitView({
       className="flex min-h-[calc(100svh-4rem)] w-full flex-1 flex-col bg-white md:flex-row"
     >
       {/* Left pane: received submissions list */}
-      <div className="flex w-full shrink-0 flex-col border-b border-slate-200 bg-white md:w-80 md:border-r md:border-b-0 lg:w-96">
+      <div
+        className={`w-full shrink-0 flex-col border-b border-slate-200 bg-white md:flex md:w-80 md:border-r md:border-b-0 lg:w-96 ${
+          selectedSub ? 'hidden' : 'flex'
+        }`}
+      >
         {/* Tabs + Export + Refresh */}
         <div className="flex items-center justify-between border-b border-slate-200 px-3">
           <div
-            role="tablist"
+            role="group"
             aria-label="Submission folders"
             className="flex items-center gap-1"
           >
@@ -131,8 +136,7 @@ export function InboxSplitView({
                 <button
                   key={item.id}
                   type="button"
-                  role="tab"
-                  aria-selected={isCurrent}
+                  aria-pressed={isCurrent}
                   onClick={() => onChangeTab(item.id)}
                   className={`relative flex items-center gap-1.5 px-2.5 py-3 text-xs font-semibold transition ${
                     isCurrent
@@ -192,7 +196,7 @@ export function InboxSplitView({
             >
               <svg
                 aria-hidden="true"
-                className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`}
+                className={`h-4 w-4 motion-reduce:animate-none ${refreshing ? 'animate-spin' : ''}`}
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -217,7 +221,7 @@ export function InboxSplitView({
               id="inbox-form-filter"
               value={selectedFormFilter}
               onChange={(e) => onChangeFormFilter(e.target.value)}
-              className="rounded-full bg-slate-900 px-3 py-1 text-xs font-semibold text-white focus:outline-none"
+              className="rounded-full bg-slate-900 px-3 py-1 text-xs font-semibold text-white"
             >
               <option value="all">All forms</option>
               {keys.map((k) => (
@@ -248,7 +252,12 @@ export function InboxSplitView({
         {/* Received message list */}
         <div className="flex-1 overflow-y-auto">
           {loading ? (
-            <div className="p-8 text-center text-xs text-slate-500">
+            <div
+              role="status"
+              aria-busy="true"
+              className="flex items-center justify-center gap-2 p-8 text-center text-xs text-slate-500"
+            >
+              <LoadingSpinner label="Loading submissions" />
               Loading submissions...
             </div>
           ) : submissions.length === 0 ? (
@@ -337,13 +346,36 @@ export function InboxSplitView({
       </div>
 
       {/* Right pane: message reader */}
-      <div className="flex min-w-0 flex-1 flex-col bg-slate-50/40">
+      <div
+        className={`min-w-0 flex-1 flex-col bg-slate-50/40 ${
+          selectedSub ? 'flex' : 'hidden md:flex'
+        }`}
+      >
         {!selectedSub ? (
           <div className="flex flex-1 items-center justify-center p-10 text-center">
             <p className="text-sm text-slate-500">Pick a submission.</p>
           </div>
         ) : (
           <div className="flex flex-1 flex-col p-6">
+            <button
+              type="button"
+              onClick={() => setSelectedId(null)}
+              className="mb-4 inline-flex items-center gap-1.5 self-start text-xs font-semibold text-slate-600 transition hover:text-slate-900 md:hidden"
+            >
+              <svg
+                aria-hidden="true"
+                className="h-4 w-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="m15 18-6-6 6-6" />
+              </svg>
+              Back to inbox
+            </button>
             {/* Message header + actions */}
             <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-5">
               <div className="min-w-0">

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AuthView } from './components/AuthView'
 import { Dashboard } from './components/Dashboard'
+import { LoadingSpinner } from './components/Spinner'
 import { api, type User } from './lib/api'
 
 export function App() {
@@ -47,9 +48,20 @@ export function App() {
     setNotice(null)
   }
 
+  useEffect(() => {
+    if (!user && !checkingSession) {
+      document.title = 'Sign in — Mailey'
+    }
+  }, [user, checkingSession])
+
   if (checkingSession) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
+      <div
+        role="status"
+        aria-busy="true"
+        className="flex min-h-screen items-center justify-center gap-2.5 bg-slate-50 text-sm text-slate-500"
+      >
+        <LoadingSpinner label="Loading Mailey" />
         Loading Mailey...
       </div>
     )

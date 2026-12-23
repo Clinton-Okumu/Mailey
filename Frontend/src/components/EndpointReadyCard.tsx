@@ -182,17 +182,16 @@ export function EndpointReadyCard({
       </div>
 
       {/* Dark code snippet panel */}
-      <div className="mt-4 overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
+      <div className="mt-4 overflow-hidden rounded-xl border border-slate-800 bg-slate-950 code-surface">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/90 px-4 py-2.5">
           <div
-            role="tablist"
+            role="group"
             aria-label="Starter snippet format"
             className="inline-flex items-center gap-1"
           >
             <button
               type="button"
-              role="tab"
-              aria-selected={snippetTab === 'html'}
+              aria-pressed={snippetTab === 'html'}
               onClick={() => setSnippetTab('html')}
               className={`rounded-lg px-2.5 py-1 font-mono text-xs transition ${
                 snippetTab === 'html'
@@ -204,8 +203,7 @@ export function EndpointReadyCard({
             </button>
             <button
               type="button"
-              role="tab"
-              aria-selected={snippetTab === 'react'}
+              aria-pressed={snippetTab === 'react'}
               onClick={() => setSnippetTab('react')}
               className={`rounded-lg px-2.5 py-1 font-mono text-xs transition ${
                 snippetTab === 'react'

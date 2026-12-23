@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { useState, type MouseEvent as ReactMouseEvent } from 'react'
 import type { AccessKey } from '../lib/api'
+import { buildDashboardUrl } from '../lib/dashboardNav'
+import { LoadingSpinner } from './Spinner'
 
 interface FormsViewProps {
   userId: string
@@ -65,6 +67,16 @@ export function FormsView({
     }
   }
 
+  const handleFormLinkClick = (
+    e: ReactMouseEvent<HTMLAnchorElement>,
+    key: AccessKey,
+  ) => {
+    // Let modified clicks open the deep link in a new tab/window.
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+    e.preventDefault()
+    onEditForm(key)
+  }
+
   const total30Day = keys.reduce((acc, k) => acc + k.monthly_count, 0)
 
   const filtered = keys
@@ -96,7 +108,7 @@ export function FormsView({
           {keys.length} {keys.length === 1 ? 'form' : 'forms'}
         </h2>
         <p className="mt-1 max-w-2xl text-sm text-slate-500">
-          Click any row to edit its endpoint, domain lock, and AI triage. Star
+          Select a form to edit its endpoint, domain lock, and AI triage. Star
           the ones you use most so they pin to the top.
         </p>
       </div>
@@ -154,7 +166,7 @@ export function FormsView({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by name or API key"
-            className="block w-full rounded-xl border border-slate-200 bg-white py-2.5 pr-3.5 pl-10 text-sm text-slate-900 shadow-2xs focus:border-slate-900 focus:outline-none"
+            className="block w-full rounded-xl border border-slate-200 bg-white py-2.5 pr-3.5 pl-10 text-sm text-slate-900 shadow-2xs focus:border-slate-900"
           />
         </div>
 
@@ -169,7 +181,7 @@ export function FormsView({
             id="forms-sort"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as SortOption)}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-800 shadow-2xs focus:border-slate-900 focus:outline-none"
+            className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-800 shadow-2xs focus:border-slate-900"
           >
             <option value="recent">Recently created</option>
             <option value="submissions">Most submissions</option>
@@ -180,7 +192,12 @@ export function FormsView({
 
       {/* Forms table */}
       {loading ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+        <div
+          role="status"
+          aria-busy="true"
+          className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500"
+        >
+          <LoadingSpinner label="Loading forms" />
           Loading forms...
         </div>
       ) : filtered.length === 0 ? (
@@ -204,14 +221,22 @@ export function FormsView({
           )}
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-2xs">
+        <div
+          role="region"
+          aria-label="Forms list"
+          tabIndex={0}
+          className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-2xs"
+        >
           <table className="w-full min-w-[640px] border-collapse text-left">
+            <caption className="visually-hidden">
+              Forms with access keys, status, and actions
+            </caption>
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                <th className="py-3 pr-4 pl-5">Form</th>
-                <th className="px-4 py-3">Access Key</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="py-3 pr-5 pl-4 text-right">Actions</th>
+                <th scope="col" className="py-3 pr-4 pl-5">Form</th>
+                <th scope="col" className="px-4 py-3">Access Key</th>
+                <th scope="col" className="px-4 py-3">Status</th>
+                <th scope="col" className="py-3 pr-5 pl-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
@@ -226,17 +251,13 @@ export function FormsView({
                 return (
                   <tr
                     key={key.id}
-                    onClick={() => onEditForm(key)}
-                    className="cursor-pointer transition hover:bg-slate-50/90"
+                    className="transition hover:bg-slate-50/90"
                   >
                     <td className="py-3.5 pr-4 pl-4">
                       <div className="flex items-center gap-3">
                         <button
                           type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            toggleStar(key.id)
-                          }}
+                          onClick={() => toggleStar(key.id)}
                           aria-label={
                             isStarred ? `Unstar ${key.label}` : `Star ${key.label}`
                           }
@@ -260,9 +281,13 @@ export function FormsView({
                         </button>
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <span className="truncate font-semibold text-slate-900">
+                            <a
+                              href={buildDashboardUrl('forms', key.id)}
+                              onClick={(e) => handleFormLinkClick(e, key)}
+                              className="truncate text-left font-semibold text-slate-900 underline-offset-4 hover:underline"
+                            >
                               {key.label}
-                            </span>
+                            </a>
                             {key.ai_enabled && (
                               <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-white">
                                 AI
@@ -291,7 +316,11 @@ export function FormsView({
                           className="rounded-md p-1 text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-800"
                         >
                           {copiedId === key.id ? (
-                            <span className="text-[11px] font-semibold text-emerald-700">
+                            <span
+                              role="status"
+                              aria-live="polite"
+                              className="text-[11px] font-semibold text-emerald-700"
+                            >
                               Copied
                             </span>
                           ) : (
@@ -343,10 +372,7 @@ export function FormsView({
                       </span>
                     </td>
 
-                    <td
-                      className="py-3.5 pr-5 pl-4 text-right"
-                      onClick={(e) => e.stopPropagation()}
-                    >
+                    <td className="py-3.5 pr-5 pl-4 text-right">
                       <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"

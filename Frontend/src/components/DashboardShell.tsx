@@ -1,5 +1,12 @@
-import { useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from 'react'
 import type { User } from '../lib/api'
+import { dashboardSectionHref } from '../lib/dashboardNav'
 import { MaileyLogo } from './MaileyLogo'
 import { MobileNavDrawer, type MobileNavDrawerHandle } from './MobileNavDrawer'
 
@@ -222,10 +229,27 @@ export function DashboardShell({
   const drawerRef = useRef<MobileNavDrawerHandle>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const drawerId = 'mobile-nav-drawer'
+  const isMac =
+    typeof navigator !== 'undefined' &&
+    /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent)
+
+  useEffect(() => {
+    document.title = `${sectionTitles[activeSection].title} — Mailey`
+  }, [activeSection])
 
   const handleNavClick = (section: DashboardSection) => {
     onSelectSection(section)
     drawerRef.current?.close()
+  }
+
+  const handleNavLinkClick = (
+    e: ReactMouseEvent<HTMLAnchorElement>,
+    section: DashboardSection,
+  ) => {
+    // Preserve modified clicks (new tab/window) and only handle plain clicks in-app.
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+    e.preventDefault()
+    handleNavClick(section)
   }
 
   const displayName = user.full_name?.trim() || user.email.split('@')[0] || 'Mailey'
@@ -272,7 +296,7 @@ export function DashboardShell({
             Quick find
           </span>
           <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500">
-            ⌘K
+            {isMac ? '⌘K' : 'Ctrl K'}
           </kbd>
         </button>
       </div>
@@ -282,10 +306,10 @@ export function DashboardShell({
         {navItems.map((item) => {
           const active = activeSection === item.id
           return (
-            <button
+            <a
               key={item.id}
-              type="button"
-              onClick={() => handleNavClick(item.id)}
+              href={dashboardSectionHref(item.id)}
+              onClick={(e) => handleNavLinkClick(e, item.id)}
               aria-current={active ? 'page' : undefined}
               className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm font-medium transition ${
                 active
@@ -308,16 +332,16 @@ export function DashboardShell({
                   {keyCount}
                 </span>
               )}
-            </button>
+            </a>
           )
         })}
       </nav>
 
       {/* Bottom utility links */}
       <div className="space-y-0.5 border-t border-slate-200 px-3 py-2.5">
-        <button
-          type="button"
-          onClick={() => handleNavClick('whats-new')}
+        <a
+          href={dashboardSectionHref('whats-new')}
+          onClick={(e) => handleNavLinkClick(e, 'whats-new')}
           aria-current={activeSection === 'whats-new' ? 'page' : undefined}
           className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
             activeSection === 'whats-new'
@@ -339,10 +363,10 @@ export function DashboardShell({
             <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
           </svg>
           What&apos;s new
-        </button>
-        <button
-          type="button"
-          onClick={() => handleNavClick('docs')}
+        </a>
+        <a
+          href={dashboardSectionHref('docs')}
+          onClick={(e) => handleNavLinkClick(e, 'docs')}
           aria-current={activeSection === 'docs' ? 'page' : undefined}
           className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
             activeSection === 'docs'
@@ -364,7 +388,7 @@ export function DashboardShell({
             <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
           </svg>
           Docs
-        </button>
+        </a>
         <a
           href={`${SITE_URL}/#contact`}
           target="_blank"

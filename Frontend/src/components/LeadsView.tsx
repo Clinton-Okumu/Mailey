@@ -9,6 +9,7 @@ import {
   type Submission,
 } from '../lib/api'
 import { ModalDialog } from './ModalDialog'
+import { LoadingSpinner } from './Spinner'
 
 interface LeadsViewProps {
   keys: AccessKey[]
@@ -356,7 +357,7 @@ export function LeadsView({
                   id="leads-preview-form"
                   value={selectedPreviewForm.id}
                   onChange={(e) => setPreviewFormId(e.target.value)}
-                  className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 focus:border-slate-900 focus:outline-none"
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 focus:border-slate-900"
                 >
                   {keys.map((k) => (
                     <option key={k.id} value={k.id}>
@@ -433,14 +434,13 @@ export function LeadsView({
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div
-            role="tablist"
+            role="group"
             aria-label="Lead view filters"
             className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-white p-1"
           >
             <button
               type="button"
-              role="tab"
-              aria-selected={filterTab === 'all'}
+              aria-pressed={filterTab === 'all'}
               onClick={() => setFilterTab('all')}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 filterTab === 'all'
@@ -452,8 +452,7 @@ export function LeadsView({
             </button>
             <button
               type="button"
-              role="tab"
-              aria-selected={filterTab === 'needs_attention'}
+              aria-pressed={filterTab === 'needs_attention'}
               onClick={() => setFilterTab('needs_attention')}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 filterTab === 'needs_attention'
@@ -500,7 +499,7 @@ export function LeadsView({
               id="leads-stage-filter"
               value={stageFilter}
               onChange={(e) => setStageFilter(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-slate-900 focus:outline-none"
+              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-slate-900"
             >
               <option value="all">All stages</option>
               {STAGES.map((s) => (
@@ -524,7 +523,7 @@ export function LeadsView({
               value={emailQuery}
               onChange={(e) => setEmailQuery(e.target.value)}
               placeholder="Find by email or name"
-              className="w-56 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none sm:w-64"
+              className="w-56 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-slate-900 sm:w-64"
             />
           </div>
         </div>
@@ -532,7 +531,12 @@ export function LeadsView({
 
       {/* Main List or Pipeline view */}
       {loadingLeads ? (
-        <div className="flex flex-1 items-center justify-center rounded-2xl border border-slate-200 bg-white p-12 text-xs text-slate-500">
+        <div
+          role="status"
+          aria-busy="true"
+          className="flex flex-1 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-12 text-xs text-slate-500"
+        >
+          <LoadingSpinner label="Loading leads" />
           Loading leads...
         </div>
       ) : leads.length === 0 ? (
@@ -546,28 +550,39 @@ export function LeadsView({
           </p>
         </div>
       ) : viewMode === 'list' ? (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-2xs">
+        <div
+          role="region"
+          aria-label="Leads list"
+          tabIndex={0}
+          className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-2xs"
+        >
           <table className="w-full min-w-[680px] border-collapse text-left">
+            <caption className="visually-hidden">
+              Tracked leads with form, stage, follow-up date, and actions
+            </caption>
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                <th className="py-3 pr-4 pl-5">Lead</th>
-                <th className="px-4 py-3">Form</th>
-                <th className="px-4 py-3">Stage</th>
-                <th className="px-4 py-3">Follow-up</th>
-                <th className="py-3 pr-5 pl-4 text-right">Actions</th>
+                <th scope="col" className="py-3 pr-4 pl-5">Lead</th>
+                <th scope="col" className="px-4 py-3">Form</th>
+                <th scope="col" className="px-4 py-3">Stage</th>
+                <th scope="col" className="px-4 py-3">Follow-up</th>
+                <th scope="col" className="py-3 pr-5 pl-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
               {leads.map((lead) => (
                 <tr
                   key={lead.id}
-                  onClick={() => openLeadDetail(lead)}
-                  className="cursor-pointer transition hover:bg-slate-50/90"
+                  className="transition hover:bg-slate-50/90"
                 >
                   <td className="py-3.5 pr-4 pl-5">
-                    <p className="font-semibold text-slate-900">
+                    <button
+                      type="button"
+                      onClick={() => openLeadDetail(lead)}
+                      className="text-left font-semibold text-slate-900 underline-offset-4 hover:underline"
+                    >
                       {lead.name || lead.email || 'Unnamed lead'}
-                    </p>
+                    </button>
                     <p className="mt-0.5 truncate text-xs text-slate-500">
                       {lead.email || lead.subject}
                     </p>
@@ -590,7 +605,7 @@ export function LeadsView({
                           e.target.value as LeadStage,
                         )
                       }
-                      className={`rounded-full px-2.5 py-1 text-xs font-semibold focus:outline-none ${stageBadgeClass(lead.stage)}`}
+                      className={`rounded-full px-2.5 py-1 text-xs font-semibold ${stageBadgeClass(lead.stage)}`}
                     >
                       {STAGES.map((s) => (
                         <option
@@ -721,7 +736,7 @@ export function LeadsView({
                   id="lead-detail-stage"
                   value={editStage}
                   onChange={(e) => setEditStage(e.target.value as LeadStage)}
-                  className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                  className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900"
                 >
                   {STAGES.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -743,7 +758,7 @@ export function LeadsView({
                   type="date"
                   value={editFollowUp}
                   onChange={(e) => setEditFollowUp(e.target.value)}
-                  className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                  className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900"
                 />
               </div>
             </div>
@@ -761,7 +776,7 @@ export function LeadsView({
                 value={editNotes}
                 onChange={(e) => setEditNotes(e.target.value)}
                 placeholder="Add follow-up context, budget, or next steps..."
-                className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900"
               />
             </div>
 

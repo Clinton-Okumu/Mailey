@@ -300,7 +300,7 @@ export function AccountView({
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder={user.email.split('@')[0]}
-                className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-slate-900"
               />
             </div>
 
@@ -402,7 +402,7 @@ export function AccountView({
                       required
                       value={currentPassword}
                       onChange={(e) => setCurrentPassword(e.target.value)}
-                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-900"
                     />
                   </div>
                   <div>
@@ -421,7 +421,7 @@ export function AccountView({
                       maxLength={72}
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
-                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-900"
                     />
                   </div>
                 </div>
@@ -481,7 +481,7 @@ export function AccountView({
             id="account-timezone"
             value={timezone}
             onChange={(e) => setTimezone(e.target.value)}
-            className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-slate-900"
           >
             {timezoneOptions.map((tz) => (
               <option key={tz} value={tz}>
@@ -641,7 +641,7 @@ export function AccountView({
             value={deleteConfirmText}
             onChange={(e) => setDeleteConfirmText(e.target.value)}
             placeholder="Type DELETE to confirm"
-            className="block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-sm text-slate-900 focus:border-red-600 focus:outline-none"
+            className="block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-sm text-slate-900 focus:border-red-600"
           />
           <div className="flex items-center justify-end gap-2">
             <button

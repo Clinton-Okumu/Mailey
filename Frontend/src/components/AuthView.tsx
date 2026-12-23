@@ -1,5 +1,6 @@
-import { useState, type FocusEvent, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { api, ApiError, type User } from '../lib/api'
+import { useUserInvalidSync } from '../lib/useUserInvalidSync'
 import { MaileyLogo } from './MaileyLogo'
 
 interface AuthViewProps {
@@ -117,40 +118,16 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [emailInvalid, setEmailInvalid] = useState(false)
-  const [passwordInvalid, setPasswordInvalid] = useState(false)
+  const formRef = useRef<HTMLFormElement>(null)
+  useUserInvalidSync(formRef)
 
   const switchMode = (next: AuthMode) => {
     setMode(next)
     setError(null)
-    setEmailInvalid(false)
-    setPasswordInvalid(false)
-  }
-
-  const handleFieldBlur = (
-    e: FocusEvent<HTMLInputElement>,
-    setter: (invalid: boolean) => void,
-  ) => {
-    if (e.currentTarget.value.length > 0) {
-      setter(!e.currentTarget.validity.valid)
-    }
   }
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    const form = e.currentTarget
-    if (!form.checkValidity()) {
-      const emailInput = form.elements.namedItem(
-        'email',
-      ) as HTMLInputElement | null
-      const passInput = form.elements.namedItem(
-        mode === 'register' ? 'new-password' : 'current-password',
-      ) as HTMLInputElement | null
-      setEmailInvalid(Boolean(emailInput && !emailInput.validity.valid))
-      setPasswordInvalid(Boolean(passInput && !passInput.validity.valid))
-      form.reportValidity()
-      return
-    }
 
     setError(null)
     setSubmitting(true)
@@ -202,14 +179,13 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
             </div>
 
             <div
-              role="tablist"
+              role="group"
               aria-label="Authentication mode"
               className="mb-6 grid grid-cols-2 rounded-xl bg-slate-100 p-1"
             >
               <button
                 type="button"
-                role="tab"
-                aria-selected={!isRegister}
+                aria-pressed={!isRegister}
                 onClick={() => switchMode('login')}
                 className={`rounded-lg py-2 text-sm font-medium transition ${
                   !isRegister
@@ -221,8 +197,7 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
               </button>
               <button
                 type="button"
-                role="tab"
-                aria-selected={isRegister}
+                aria-pressed={isRegister}
                 onClick={() => switchMode('register')}
                 className={`rounded-lg py-2 text-sm font-medium transition ${
                   isRegister
@@ -243,7 +218,7 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+            <form ref={formRef} onSubmit={handleSubmit} className="space-y-5">
               <div>
                 <label
                   htmlFor="email"
@@ -266,26 +241,13 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
                   enterKeyHint="next"
                   required
                   value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value)
-                    if (emailInvalid && e.target.validity.valid) {
-                      setEmailInvalid(false)
-                    }
-                  }}
-                  onBlur={(e) => handleFieldBlur(e, setEmailInvalid)}
-                  aria-invalid={emailInvalid ? 'true' : 'false'}
-                  aria-describedby={
-                    emailInvalid ? 'email-hint email-error' : 'email-hint'
-                  }
+                  onChange={(e) => setEmail(e.target.value)}
+                  aria-describedby="email-hint"
+                  data-error="email-error"
                   placeholder="you@example.com"
-                  className="mailey-input block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-2xs transition focus:border-slate-900 focus:outline-none"
+                  className="mailey-input block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-2xs transition focus:border-slate-900"
                 />
-                <p
-                  id="email-error"
-                  className={`mt-1.5 text-xs text-red-600 ${
-                    emailInvalid ? 'block' : 'field-error-msg'
-                  }`}
-                >
+                <p id="email-error" className="field-error-msg mt-1.5 text-xs text-red-600">
                   <span role="img" aria-label="Error">
                     !
                   </span>{' '}
@@ -328,34 +290,15 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
                   minLength={isRegister ? 8 : undefined}
                   maxLength={72}
                   value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value)
-                    if (passwordInvalid && e.target.validity.valid) {
-                      setPasswordInvalid(false)
-                    }
-                  }}
-                  onBlur={(e) => handleFieldBlur(e, setPasswordInvalid)}
-                  aria-invalid={passwordInvalid ? 'true' : 'false'}
-                  aria-describedby={
-                    isRegister
-                      ? passwordInvalid
-                        ? 'password-rules password-error'
-                        : 'password-rules'
-                      : passwordInvalid
-                        ? 'password-error'
-                        : undefined
-                  }
+                  onChange={(e) => setPassword(e.target.value)}
+                  aria-describedby={isRegister ? 'password-rules' : undefined}
+                  data-error="password-error"
                   placeholder={
                     isRegister ? 'At least 8 characters' : 'Enter your password'
                   }
-                  className="mailey-input mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-2xs transition focus:border-slate-900 focus:outline-none"
+                  className="mailey-input mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-2xs transition focus:border-slate-900"
                 />
-                <p
-                  id="password-error"
-                  className={`mt-1.5 text-xs text-red-600 ${
-                    passwordInvalid ? 'block' : 'field-error-msg'
-                  }`}
-                >
+                <p id="password-error" className="field-error-msg mt-1.5 text-xs text-red-600">
                   <span role="img" aria-label="Error">
                     !
                   </span>{' '}
@@ -379,7 +322,7 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
                     name="referral_source"
                     value={referralSource}
                     onChange={(e) => setReferralSource(e.target.value)}
-                    className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-2xs transition focus:border-slate-900 focus:outline-none"
+                    className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-2xs transition focus:border-slate-900"
                   >
                     <option value="">Select an option</option>
                     {referralOptions.map((option) => (

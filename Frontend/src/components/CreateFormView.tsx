@@ -129,7 +129,7 @@ export function CreateFormView({
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
                 placeholder="Contact form"
-                className="mailey-input block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                className="mailey-input block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-slate-900"
               />
             </div>
 
@@ -179,7 +179,7 @@ export function CreateFormView({
                 value={domainsText}
                 onChange={(e) => setDomainsText(e.target.value)}
                 placeholder="example.com"
-                className="block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+                className="block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-xs text-slate-900 focus:border-slate-900"
               />
             </div>
 

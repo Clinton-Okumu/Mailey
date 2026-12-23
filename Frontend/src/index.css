@@ -1,8 +1,170 @@
 @import "tailwindcss";
 
+:root {
+  color-scheme: light dark;
+
+  /* WCAG 2.5.8 minimum; coarse pointers bump this to 44px (2.5.5). */
+  --target-size: 24px;
+  /* Keeps focus/anchors clear of the sticky dashboard header (4rem tall). */
+  scroll-padding-top: 5rem;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
+}
+
+/* Dark palette remap: Tailwind v4 utilities resolve named colors to these
+   custom properties, so overriding the tokens themes the whole dashboard. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-white: #111827;
+    --color-slate-50: #0b1120;
+    --color-slate-100: #1e293b;
+    --color-slate-200: #334155;
+    --color-slate-300: #475569;
+    --color-slate-400: #64748b;
+    --color-slate-500: #94a3b8;
+    --color-slate-600: #cbd5e1;
+    --color-slate-700: #e2e8f0;
+    --color-slate-800: #f1f5f9;
+    --color-slate-900: #f8fafc;
+    --color-slate-950: #ffffff;
+
+    --color-emerald-50: #062e22;
+    --color-emerald-200: #065f46;
+    --color-emerald-500: #34d399;
+    --color-emerald-700: #6ee7b7;
+    --color-emerald-800: #a7f3d0;
+    --color-emerald-950: #d1fae5;
+
+    --color-red-50: #2a1215;
+    --color-red-200: #7f1d1d;
+    --color-red-600: #f87171;
+    --color-red-700: #fca5a5;
+    --color-red-950: #fee2e2;
+
+    --color-amber-500: #fbbf24;
+  }
+}
+
+/* Code snippets stay on a dark surface in both color schemes. */
+.code-surface {
+  color-scheme: dark;
+  --color-white: #ffffff;
+  --color-slate-50: #f8fafc;
+  --color-slate-100: #f1f5f9;
+  --color-slate-200: #e2e8f0;
+  --color-slate-300: #cbd5e1;
+  --color-slate-400: #94a3b8;
+  --color-slate-500: #64748b;
+  --color-slate-600: #475569;
+  --color-slate-700: #334155;
+  --color-slate-800: #1e293b;
+  --color-slate-900: #0f172a;
+  --color-slate-950: #020617;
+  --color-amber-200: #fde68a;
+  --color-amber-300: #fcd34d;
+  --color-emerald-300: #6ee7b7;
+  --color-sky-400: #38bdf8;
+  --color-indigo-300: #a5b4fc;
+  --color-violet-400: #a78bfa;
+}
+
+/* Size targets for the input method. */
+:where(button, select, textarea, input:not([type="checkbox"], [type="radio"]), [role="button"], nav a) {
+  min-block-size: var(--target-size);
+  min-inline-size: var(--target-size);
+}
+
+:where([role="button"], nav a) {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Typography and overflow guardrails. */
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p,
+li {
+  text-wrap: pretty;
+}
+
+body {
+  overflow-wrap: break-word;
+}
+
+:where(a, code) {
+  overflow-wrap: anywhere;
+}
+
+/* Keep a visible keyboard focus indicator everywhere. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-slate-900);
+  outline-offset: 2px;
+}
+
 dialog::backdrop {
   background-color: rgb(15 23 42 / 0.5);
   backdrop-filter: blur(2px);
+}
+
+/* Modal dialog entry/exit transitions (top-layer aware). */
+.ModalDialog {
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.2s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+.ModalDialog[open] {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(0) scale(1);
+
+    @starting-style {
+      transform: translateY(8px) scale(0.98);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ModalDialog {
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ModalDialog {
+    transition-duration: 0.1s;
+  }
+}
+
+.ModalDialog::backdrop {
+  background-color: rgb(15 23 42 / 0);
+  transition-property: background-color, display, overlay;
+  transition-duration: 0.2s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+.ModalDialog[open]::backdrop {
+  background-color: rgb(15 23 42 / 0.5);
+
+  @starting-style {
+    background-color: rgb(15 23 42 / 0);
+  }
 }
 
 /* Native top-layer swipeable navigation drawer */
@@ -100,8 +262,71 @@ input.mailey-input:user-invalid ~ .field-error-msg {
   display: block;
 }
 
+@media (prefers-color-scheme: dark) {
+  input.mailey-input:user-invalid {
+    background-color: #3b1518;
+  }
+
+  input.mailey-input:user-valid {
+    border-color: #34d399;
+  }
+}
+
 .field-error-msg {
   display: none;
+}
+
+/* Indeterminate loading spinner built on the native <progress> element. */
+progress.loading-spinner:indeterminate {
+  --spinner-size: 1.25rem;
+  width: var(--spinner-size);
+  height: var(--spinner-size);
+  border-radius: 50%;
+  appearance: none;
+  background: conic-gradient(
+    from 0deg,
+    var(--color-slate-900) 0deg,
+    transparent 300deg
+  );
+  mask-image: radial-gradient(
+    circle,
+    transparent calc(50% - 2px),
+    black calc(50% - 2.5px)
+  );
+  -webkit-mask-image: radial-gradient(
+    circle,
+    transparent calc(50% - 2px),
+    black calc(50% - 2.5px)
+  );
+}
+
+progress.loading-spinner:indeterminate::-webkit-progress-bar,
+progress.loading-spinner:indeterminate::-webkit-progress-value {
+  display: none;
+  background: none;
+}
+
+progress.loading-spinner:indeterminate::-moz-progress-bar {
+  display: none;
+  background: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  progress.loading-spinner:indeterminate {
+    animation: progress-spin 0.9s linear infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  progress.loading-spinner:indeterminate {
+    animation: progress-spin 6s linear infinite;
+  }
+}
+
+@keyframes progress-spin {
+  to {
+    rotate: 1turn;
+  }
 }
 
 .visually-hidden:where(:not(:focus-within, :active)) {

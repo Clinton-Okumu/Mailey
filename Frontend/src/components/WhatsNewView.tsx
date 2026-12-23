@@ -108,7 +108,7 @@ export function WhatsNewView() {
         </div>
 
         <div
-          role="tablist"
+          role="group"
           aria-label="Filter updates"
           className="inline-flex shrink-0 rounded-xl border border-slate-200 bg-white p-1"
         >
@@ -122,8 +122,7 @@ export function WhatsNewView() {
             <button
               key={item.id}
               type="button"
-              role="tab"
-              aria-selected={filter === item.id}
+              aria-pressed={filter === item.id}
               onClick={() => setFilter(item.id)}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 filter === item.id

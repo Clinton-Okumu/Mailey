@@ -9,6 +9,10 @@ import {
   type TestSubmissionResult,
   type User,
 } from '../lib/api'
+import {
+  buildDashboardUrl,
+  parseDashboardLocation,
+} from '../lib/dashboardNav'
 import { AccountView } from './AccountView'
 import { AgentAccessView } from './AgentAccessView'
 import { CreateFormView } from './CreateFormView'
@@ -39,14 +43,58 @@ export function Dashboard({
   onUserChange,
   onLogout,
 }: DashboardProps) {
-  const [section, setSection] = useState<DashboardSection>('inbox')
+  const [section, setSection] = useState<DashboardSection>(
+    () => parseDashboardLocation().section,
+  )
   const [keys, setKeys] = useState<AccessKey[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(initialNotice ?? null)
 
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(null), 8000)
+    return () => window.clearTimeout(timer)
+  }, [notice])
+
   const [creatingForm, setCreatingForm] = useState(false)
-  const [selectedFormId, setSelectedFormId] = useState<string | null>(null)
+  const [selectedFormId, setSelectedFormId] = useState<string | null>(
+    () => parseDashboardLocation().formId,
+  )
+
+  // Keep the URL in sync with the active section and selected form so views
+  // can be deep-linked, refreshed, and navigated with browser back/forward.
+  useEffect(() => {
+    const next = buildDashboardUrl(section, selectedFormId)
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`
+    if (next !== current) {
+      window.history.pushState(null, '', next)
+    }
+  }, [section, selectedFormId])
+
+  // Browser back/forward restores the section and form from the URL.
+  useEffect(() => {
+    const onPopState = () => {
+      const location = parseDashboardLocation()
+      setSection(location.section)
+      setSelectedFormId(location.formId)
+      setCreatingForm(false)
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
+
+  // If a deep link names a form that no longer exists, clean the URL once keys load.
+  useEffect(() => {
+    if (
+      !loading &&
+      section === 'forms' &&
+      selectedFormId &&
+      !keys.some((k) => k.id === selectedFormId)
+    ) {
+      window.history.replaceState(null, '', buildDashboardUrl(section, null))
+    }
+  }, [loading, section, selectedFormId, keys])
 
   const [resending, setResending] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
