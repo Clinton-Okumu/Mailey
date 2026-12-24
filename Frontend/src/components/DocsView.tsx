@@ -11,6 +11,7 @@ import { CodeBlock } from './CodeBlock'
 interface DocsViewProps {
   keys: AccessKey[]
   onOpenForms: () => void
+  openFormsLabel?: string
 }
 
 interface DocsPage {
@@ -237,7 +238,11 @@ function DocTable({
   )
 }
 
-export function DocsView({ keys, onOpenForms }: DocsViewProps) {
+export function DocsView({
+  keys,
+  onOpenForms,
+  openFormsLabel = 'Open forms',
+}: DocsViewProps) {
   const [selectedKeyId, setSelectedKeyId] = useState('')
   const [activePageId, setActivePageId] = useState('introduction')
   const [query, setQuery] = useState('')
@@ -1350,7 +1355,7 @@ curl -X DELETE "${API_BASE_URL}/api/v1/api-tokens/<token-id>" \
               onClick={onOpenForms}
               className="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
             >
-              Open forms
+              {openFormsLabel}
             </button>
           </div>
         </div>

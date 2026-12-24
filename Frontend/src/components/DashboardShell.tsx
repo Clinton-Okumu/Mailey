@@ -7,6 +7,7 @@ import {
 } from 'react'
 import type { User } from '../lib/api'
 import { dashboardSectionHref } from '../lib/dashboardNav'
+import { SITE_URL } from '../lib/site'
 import { MaileyLogo } from './MaileyLogo'
 import { MobileNavDrawer, type MobileNavDrawerHandle } from './MobileNavDrawer'
 import { ThemeToggle } from './ThemeToggle'
@@ -20,11 +21,6 @@ export type DashboardSection =
   | 'agent-access'
   | 'whats-new'
   | 'docs'
-
-const SITE_URL = (import.meta.env.VITE_SITE_URL || 'https://mailey.dev').replace(
-  /\/+$/,
-  '',
-)
 
 interface NavItem {
   id: DashboardSection

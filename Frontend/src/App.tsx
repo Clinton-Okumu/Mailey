@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react'
 import { AuthView } from './components/AuthView'
 import { Dashboard } from './components/Dashboard'
+import { PublicDocsPage } from './components/PublicDocsPage'
 import { LoadingSpinner } from './components/Spinner'
 import { api, type User } from './lib/api'
+
+const DOCS_PATH = window.location.pathname.replace(/\/+$/, '').endsWith('/docs')
+const DOCS_QUERY =
+  new URLSearchParams(window.location.search).get('section') === 'docs'
 
 function parseVerifiedParam(): {
   notice: string | null
@@ -95,10 +100,18 @@ export function App() {
   }
 
   useEffect(() => {
+    if (DOCS_PATH || (DOCS_QUERY && !user && !checkingSession)) {
+      document.title = 'Documentation — Mailey'
+      return
+    }
     if (!user && !checkingSession) {
       document.title = 'Sign in — Mailey'
     }
   }, [user, checkingSession])
+
+  if (DOCS_PATH) {
+    return <PublicDocsPage />
+  }
 
   if (checkingSession) {
     return (
@@ -114,6 +127,9 @@ export function App() {
   }
 
   if (!user) {
+    if (DOCS_QUERY) {
+      return <PublicDocsPage />
+    }
     return (
       <AuthView
         initialNotice={notice}

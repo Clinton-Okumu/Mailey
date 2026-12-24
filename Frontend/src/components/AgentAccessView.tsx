@@ -8,17 +8,13 @@ import {
   type APITokenScope,
 } from '../lib/api'
 import { buildFormAgentPrompt } from '../lib/agentPrompt'
+import { SITE_URL } from '../lib/site'
 import { CodeBlock } from './CodeBlock'
 
 interface AgentAccessViewProps {
   keys: AccessKey[]
   onViewPlans: () => void
 }
-
-const SITE_URL = (import.meta.env.VITE_SITE_URL || 'https://mailey.dev').replace(
-  /\/+$/,
-  '',
-)
 
 export function AgentAccessView({ keys, onViewPlans }: AgentAccessViewProps) {
   const [selectedKeyId, setSelectedKeyId] = useState('')
