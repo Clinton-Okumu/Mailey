@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { API_BASE_URL, api, ApiError, type AccessKey } from '../lib/api'
+import { buildFormAgentPrompt } from '../lib/agentPrompt'
 import {
   buildCurlSnippet,
   buildFetchSnippet,
@@ -57,7 +58,9 @@ export function FormDetailView({
   const [tab, setTab] = useState<DetailTab>('setup')
   const [lang, setLang] = useState<SnippetLang>('html')
   const [revealed, setRevealed] = useState(false)
-  const [copied, setCopied] = useState<'url' | 'key' | 'snippet' | null>(null)
+  const [copied, setCopied] = useState<
+    'url' | 'key' | 'snippet' | 'prompt' | null
+  >(null)
 
   // Settings form state
   const [label, setLabel] = useState(accessKey.label)
@@ -81,6 +84,7 @@ export function FormDetailView({
     publicKey: accessKey.public_key,
     label: accessKey.label,
   }
+  const agentPrompt = buildFormAgentPrompt({ endpoint, accessKey })
 
   const activeSnippet =
     lang === 'html'
@@ -100,7 +104,10 @@ export function FormDetailView({
           ? 'js'
           : 'bash'
 
-  const copyText = async (value: string, field: 'url' | 'key' | 'snippet') => {
+  const copyText = async (
+    value: string,
+    field: 'url' | 'key' | 'snippet' | 'prompt',
+  ) => {
     try {
       await navigator.clipboard.writeText(value)
       setCopied(field)
@@ -230,6 +237,13 @@ export function FormDetailView({
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void copyText(agentPrompt, 'prompt')}
+            className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+          >
+            {copied === 'prompt' ? 'Prompt copied!' : 'Copy AI prompt'}
+          </button>
           <button
             type="button"
             onClick={onOpenInbox}
@@ -409,6 +423,39 @@ export function FormDetailView({
               </button>
             </div>
             <CodeBlock code={activeSnippet} language={codeLanguage} className="p-5" />
+          </section>
+
+          {/* AI integration prompt */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Let your AI coding agent wire this form
+                </h3>
+                <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500">
+                  Copies a ready-made prompt with this form&apos;s endpoint,
+                  access key, recipient, allowed domains, and behavior
+                  settings. Paste it into Cursor, Claude Code, Codex, Gemini
+                  CLI, or any assistant and it has everything needed to
+                  integrate the form correctly.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void copyText(agentPrompt, 'prompt')}
+                className="shrink-0 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-slate-800"
+              >
+                {copied === 'prompt' ? 'Prompt copied!' : 'Copy prompt'}
+              </button>
+            </div>
+            <details className="group mt-4">
+              <summary className="cursor-pointer text-xs font-semibold text-slate-600 transition select-none hover:text-slate-900">
+                Preview prompt
+              </summary>
+              <div className="mt-3 overflow-hidden rounded-xl border border-slate-800 bg-slate-950 code-surface">
+                <CodeBlock code={agentPrompt} language="prompt" className="p-4" />
+              </div>
+            </details>
           </section>
         </div>
       )}

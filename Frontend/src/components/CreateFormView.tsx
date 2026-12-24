@@ -254,7 +254,9 @@ export function CreateFormView({
                 3
               </span>
               <span>
-                Your copy-paste HTML &amp; fetch() snippet opens immediately.
+                Your snippet and a ready-made &ldquo;Copy AI prompt&rdquo; open
+                immediately — paste it into Cursor, Claude Code, or any coding
+                agent to wire the form for you.
               </span>
             </li>
             <li className="flex items-start gap-2.5">

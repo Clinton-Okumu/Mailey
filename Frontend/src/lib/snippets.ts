@@ -4,10 +4,9 @@ export interface SnippetInput {
   label: string
 }
 
-export function buildHtmlSnippet({ endpoint, publicKey, label }: SnippetInput): string {
+export function buildHtmlSnippet({ endpoint, publicKey }: SnippetInput): string {
   return `<form action="${endpoint}" method="POST">
   <input type="hidden" name="accessKey" value="${publicKey}" />
-  <input type="hidden" name="subject" value="${label} submission" />
   <!-- Honeypot anti-spam field -->
   <input type="text" name="_gotcha" style="display:none" tabindex="-1" autocomplete="off" />
 
@@ -30,7 +29,7 @@ export function buildHtmlSnippet({ endpoint, publicKey, label }: SnippetInput): 
 </form>`
 }
 
-export function buildReactSnippet({ endpoint, publicKey, label }: SnippetInput): string {
+export function buildReactSnippet({ endpoint, publicKey }: SnippetInput): string {
   return `import { useState, type FormEvent } from "react";
 
 export function ContactForm() {
@@ -51,7 +50,6 @@ export function ContactForm() {
         },
         body: JSON.stringify({
           accessKey: "${publicKey}",
-          subject: "${label} submission",
           ...data,
         }),
       });
@@ -79,7 +77,7 @@ export function ContactForm() {
 }`
 }
 
-export function buildFetchSnippet({ endpoint, publicKey, label }: SnippetInput): string {
+export function buildFetchSnippet({ endpoint, publicKey }: SnippetInput): string {
   return `const res = await fetch("${endpoint}", {
   method: "POST",
   headers: {
@@ -88,7 +86,6 @@ export function buildFetchSnippet({ endpoint, publicKey, label }: SnippetInput):
   },
   body: JSON.stringify({
     accessKey: "${publicKey}",
-    subject: "${label} submission",
     name: "Jane Doe",
     email: "jane@example.com",
     message: "Hello from my static site!",
@@ -101,13 +98,12 @@ if (!res.ok || !data.success) {
 }`
 }
 
-export function buildCurlSnippet({ endpoint, publicKey, label }: SnippetInput): string {
+export function buildCurlSnippet({ endpoint, publicKey }: SnippetInput): string {
   return `curl -X POST "${endpoint}" \\
   -H "Content-Type: application/json" \\
   -H "Accept: application/json" \\
   -d '{
     "accessKey": "${publicKey}",
-    "subject": "${label} submission",
     "name": "Jane Doe",
     "email": "jane@example.com",
     "message": "Testing my Mailey form endpoint."

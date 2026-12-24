@@ -28,18 +28,20 @@ func DefaultEmailPrefs() EmailPrefs {
 }
 
 type User struct {
-	ID                string     `json:"id"`
-	Email             string     `json:"email"`
-	PasswordHash      string     `json:"-"`
-	EmailVerified     bool       `json:"email_verified"`
-	VerificationToken *string    `json:"-"`
-	Plan              string     `json:"plan"`
-	ReferralSource    *string    `json:"referral_source,omitempty"`
-	FullName          string     `json:"full_name"`
-	Timezone          string     `json:"timezone"`
-	EmailPrefs        EmailPrefs `json:"email_prefs"`
-	CreatedAt         time.Time  `json:"created_at"`
-	TokenVersion      int        `json:"-"`
+	ID                         string     `json:"id"`
+	Email                      string     `json:"email"`
+	PasswordHash               string     `json:"-"`
+	EmailVerified              bool       `json:"email_verified"`
+	VerificationToken          *string    `json:"-"`
+	VerificationTokenExpiresAt *time.Time `json:"-"`
+	VerificationSentAt         *time.Time `json:"-"`
+	Plan                       string     `json:"plan"`
+	ReferralSource             *string    `json:"referral_source,omitempty"`
+	FullName                   string     `json:"full_name"`
+	Timezone                   string     `json:"timezone"`
+	EmailPrefs                 EmailPrefs `json:"email_prefs"`
+	CreatedAt                  time.Time  `json:"created_at"`
+	TokenVersion               int        `json:"-"`
 }
 
 type ProfileUpdate struct {
@@ -53,7 +55,7 @@ type UserStore interface {
 	GetUserByEmail(ctx context.Context, email string) (*User, error)
 	GetUserByID(ctx context.Context, id string) (*User, error)
 	VerifyEmailByToken(ctx context.Context, token string) (*User, error)
-	UpdateVerificationToken(ctx context.Context, userID, token string) error
+	UpdateVerificationToken(ctx context.Context, userID, token string, expiresAt time.Time) error
 	UpdateProfile(ctx context.Context, userID string, update ProfileUpdate) (*User, error)
 	UpdatePasswordHash(ctx context.Context, userID, newHash string) error
 	GetTokenVersion(ctx context.Context, userID string) (int, error)
@@ -77,6 +79,8 @@ func scanUser(row pgx.Row) (*User, error) {
 		&u.PasswordHash,
 		&u.EmailVerified,
 		&u.VerificationToken,
+		&u.VerificationTokenExpiresAt,
+		&u.VerificationSentAt,
 		&u.Plan,
 		&u.ReferralSource,
 		&u.FullName,
@@ -98,12 +102,12 @@ func scanUser(row pgx.Row) (*User, error) {
 	return &u, nil
 }
 
-const userSelectCols = `id, email, password_hash, email_verified, verification_token, plan, referral_source, full_name, timezone, email_prefs, created_at, token_version`
+const userSelectCols = `id, email, password_hash, email_verified, verification_token, verification_token_expires_at, verification_sent_at, plan, referral_source, full_name, timezone, email_prefs, created_at, token_version`
 
 func (s *PostgresUserStore) CreateUser(ctx context.Context, email, passwordHash, verificationToken string, referralSource *string) (*User, error) {
 	query := `
-		INSERT INTO users (email, password_hash, verification_token, referral_source)
-		VALUES ($1, $2, $3, $4)
+		INSERT INTO users (email, password_hash, verification_token, verification_token_expires_at, verification_sent_at, referral_source)
+		VALUES ($1, $2, $3, now() + interval '24 hours', now(), $4)
 		RETURNING ` + userSelectCols
 	u, err := scanUser(s.db.QueryRow(ctx, query, email, passwordHash, verificationToken, referralSource))
 	if err != nil {
@@ -135,9 +139,21 @@ func (s *PostgresUserStore) GetUserByID(ctx context.Context, id string) (*User, 
 }
 
 func (s *PostgresUserStore) VerifyEmailByToken(ctx context.Context, token string) (*User, error) {
+	var expiresAt *time.Time
+	err := s.db.QueryRow(ctx, `SELECT verification_token_expires_at FROM users WHERE verification_token = $1`, token).Scan(&expiresAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if expiresAt != nil && time.Now().After(*expiresAt) {
+		return nil, ErrVerificationExpired
+	}
+
 	query := `
 		UPDATE users
-		SET email_verified = true, verification_token = NULL
+		SET email_verified = true, verification_token = NULL, verification_token_expires_at = NULL
 		WHERE verification_token = $1
 		RETURNING ` + userSelectCols
 	u, err := scanUser(s.db.QueryRow(ctx, query, token))
@@ -147,8 +163,12 @@ func (s *PostgresUserStore) VerifyEmailByToken(ctx context.Context, token string
 	return u, err
 }
 
-func (s *PostgresUserStore) UpdateVerificationToken(ctx context.Context, userID, token string) error {
-	tag, err := s.db.Exec(ctx, `UPDATE users SET verification_token = $2 WHERE id = $1 AND email_verified = false`, userID, token)
+func (s *PostgresUserStore) UpdateVerificationToken(ctx context.Context, userID, token string, expiresAt time.Time) error {
+	tag, err := s.db.Exec(
+		ctx,
+		`UPDATE users SET verification_token = $2, verification_token_expires_at = $3, verification_sent_at = now() WHERE id = $1 AND email_verified = false`,
+		userID, token, expiresAt,
+	)
 	if err != nil {
 		return err
 	}

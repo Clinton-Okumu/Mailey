@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Clinton-Okumu/Mailey/Backend/internal/ai"
 	"github.com/Clinton-Okumu/Mailey/Backend/internal/mailer"
@@ -29,7 +32,6 @@ var reservedFields = map[string]struct{}{
 	"honeypot":   {},
 	"_gotcha":    {},
 	"replyto":    {},
-	"email":      {},
 }
 
 type SubmitHandler struct {
@@ -144,13 +146,7 @@ func (h *SubmitHandler) HandleSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 6. Reserved Magic Fields & Validation
-	subject := strings.TrimSpace(getFieldFold(payload, "subject"))
-	if subject == "" {
-		subject = "New submission from " + keyRecord.Label
-	}
-	subject = sanitizeSingleLine(subject)
-
+	// 6. Redirect Validation & Reserved Magic Fields
 	var validatedRedirect string
 	if rawRedirect := strings.TrimSpace(getFieldFold(payload, "redirectTo")); rawRedirect != "" {
 		validatedRedirect, err = utils.ValidateRedirectURL(rawRedirect, keyRecord.AllowedDomains)
@@ -175,12 +171,27 @@ func (h *SubmitHandler) HandleSubmit(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Collect non-reserved fields in deterministic order.
+	// Collect non-reserved, non-empty fields in canonical order (name, email, phone, custom, message).
 	fields := extractDisplayFields(payload)
+	if replyTo != "" && strings.TrimSpace(getFieldFold(payload, "email")) == "" {
+		// Reply-To came from the magic replyTo field; still surface it in the body.
+		fields = append(fields, mailer.FormField{
+			Name:  "email",
+			Label: humanizeFieldLabel("email"),
+			Value: replyTo,
+		})
+		sortFormFields(fields)
+	}
 	if len(fields) == 0 {
 		utils.WriteSubmissionError(w, r, http.StatusBadRequest, "Submission contains no form fields.")
 		return
 	}
+
+	subject := strings.TrimSpace(getFieldFold(payload, "subject"))
+	if subject == "" {
+		subject = defaultSubmissionSubject(payload, keyRecord.Label)
+	}
+	subject = sanitizeSingleLine(subject)
 
 	// 8. Optional AI Triage (Opt-In, Fail-Open, 1.5s timeout)
 	var intentBadge, replyDraft string
@@ -209,6 +220,9 @@ func (h *SubmitHandler) HandleSubmit(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	reference := generateSubmissionReference()
+	subject = withSubmissionReference(subject, reference)
+
 	htmlBody, textBody, err := mailer.RenderSubmissionEmail(mailer.SubmissionTemplateData{
 		FormLabel:   keyRecord.Label,
 		Subject:     subject,
@@ -217,6 +231,8 @@ func (h *SubmitHandler) HandleSubmit(w http.ResponseWriter, r *http.Request) {
 		ReplyDraft:  replyDraft,
 		SourceHost:  sourceHost,
 		IntentBadge: intentBadge,
+		SubmittedAt: time.Now().Format("02 Jan 2006, 15:04 MST"),
+		Reference:   reference,
 	})
 	if err != nil {
 		h.logger.Error("render submission email failed", "key_id", keyRecord.ID, "error", err)
@@ -237,11 +253,12 @@ func (h *SubmitHandler) HandleSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	err = h.mailer.Send(r.Context(), mailer.EmailMessage{
-		To:      keyRecord.RecipientEmail,
-		ReplyTo: replyTo,
-		Subject: subject,
-		HTML:    htmlBody,
-		Text:    textBody,
+		To:           keyRecord.RecipientEmail,
+		ReplyTo:      replyTo,
+		Subject:      subject,
+		HTML:         htmlBody,
+		Text:         textBody,
+		InlineImages: []mailer.InlineImage{mailer.LogoInlineImage()},
 	})
 	if err != nil {
 		h.logger.Error("mail dispatch failed; rolling back quota", "key_id", keyRecord.ID, "error", err)
@@ -292,15 +309,29 @@ func (h *SubmitHandler) saveSubmissionBestEffort(
 		return
 	}
 	if !isSpam && keyRecord.AutoTrackLeads && h.leads != nil {
+		senderName := getFieldFold(fieldMap, "name")
+		if senderName == "" {
+			senderName = getFieldFold(fieldMap, "full_name")
+		}
+		if senderName == "" {
+			senderName = getFieldFold(fieldMap, "fullName")
+		}
+		senderMessage := getFieldFold(fieldMap, "message")
+		if senderMessage == "" {
+			senderMessage = getFieldFold(fieldMap, "comments")
+		}
+		if senderMessage == "" {
+			senderMessage = getFieldFold(fieldMap, "details")
+		}
 		subID := sub.ID
 		_ = h.leads.CreateLead(ctx, &store.Lead{
 			UserID:       keyRecord.UserID,
 			AccessKeyID:  keyRecord.ID,
 			SubmissionID: &subID,
-			Name:         fieldMap["name"],
+			Name:         senderName,
 			Email:        replyTo,
 			Subject:      subject,
-			Message:      fieldMap["message"],
+			Message:      senderMessage,
 			Stage:        "new",
 		})
 	}
@@ -417,23 +448,114 @@ func getFieldFold(payload map[string]string, target string) string {
 }
 
 func extractDisplayFields(payload map[string]string) []mailer.FormField {
-	keys := make([]string, 0, len(payload))
-	for k := range payload {
-		if _, isReserved := reservedFields[strings.ToLower(strings.TrimSpace(k))]; isReserved {
+	fields := make([]mailer.FormField, 0, len(payload))
+	for k, v := range payload {
+		key := strings.TrimSpace(k)
+		if key == "" {
 			continue
 		}
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-
-	fields := make([]mailer.FormField, 0, len(keys))
-	for _, k := range keys {
+		if _, isReserved := reservedFields[strings.ToLower(key)]; isReserved {
+			continue
+		}
+		if strings.TrimSpace(v) == "" {
+			continue
+		}
 		fields = append(fields, mailer.FormField{
-			Name:  k,
-			Value: payload[k],
+			Name:  key,
+			Label: humanizeFieldLabel(key),
+			Value: v,
 		})
 	}
+	sortFormFields(fields)
 	return fields
+}
+
+func sortFormFields(fields []mailer.FormField) {
+	sort.SliceStable(fields, func(i, j int) bool {
+		pi, pj := fieldSortPriority(fields[i].Name), fieldSortPriority(fields[j].Name)
+		if pi != pj {
+			return pi < pj
+		}
+		li, lj := strings.ToLower(fields[i].Label), strings.ToLower(fields[j].Label)
+		if li != lj {
+			return li < lj
+		}
+		return fields[i].Name < fields[j].Name
+	})
+}
+
+func fieldSortPriority(name string) int {
+	n := strings.ToLower(strings.TrimSpace(name))
+	n = strings.NewReplacer("-", "_", " ", "_").Replace(n)
+	switch n {
+	case "name", "full_name", "fullname", "your_name", "first_name", "last_name":
+		return 10
+	case "email", "e_mail", "your_email", "email_address":
+		return 20
+	case "phone", "phone_number", "your_phone", "mobile", "tel", "telephone":
+		return 30
+	case "company", "organisation", "organization":
+		return 40
+	case "message", "comments", "comment", "details", "enquiry", "inquiry":
+		return 90
+	}
+	return 50
+}
+
+// humanizeFieldLabel turns raw form keys like "full_name" or "yourEmail" into "Full Name" / "Your Email".
+func humanizeFieldLabel(key string) string {
+	trimmed := strings.TrimSpace(key)
+	if trimmed == "" {
+		return "Field"
+	}
+	s := strings.NewReplacer("_", " ", "-", " ", ".", " ").Replace(trimmed)
+	s = strings.Join(strings.Fields(s), " ")
+
+	var spaced strings.Builder
+	var prev rune
+	for i, r := range s {
+		if i > 0 && unicode.IsUpper(r) && (unicode.IsLower(prev) || unicode.IsDigit(prev)) {
+			spaced.WriteRune(' ')
+		}
+		spaced.WriteRune(r)
+		prev = r
+	}
+
+	words := strings.Fields(spaced.String())
+	for i, w := range words {
+		rs := []rune(strings.ToLower(w))
+		if len(rs) > 0 {
+			rs[0] = unicode.ToUpper(rs[0])
+		}
+		words[i] = string(rs)
+	}
+	return strings.Join(words, " ")
+}
+
+// defaultSubmissionSubject builds a descriptive fallback subject from the sender's name and form label.
+func defaultSubmissionSubject(payload map[string]string, formLabel string) string {
+	name := strings.TrimSpace(getFieldFold(payload, "name"))
+	if name == "" {
+		name = strings.TrimSpace(getFieldFold(payload, "full_name"))
+	}
+	if name == "" {
+		name = strings.TrimSpace(getFieldFold(payload, "fullName"))
+	}
+	name = sanitizeSingleLine(name)
+	if runes := []rune(name); len(runes) > 60 {
+		name = strings.TrimSpace(string(runes[:60]))
+	}
+	label := sanitizeSingleLine(strings.TrimSpace(formLabel))
+	switch {
+	case name != "" && label != "":
+		return fmt.Sprintf("New submission from %s — %s", name, label)
+	case name != "":
+		return fmt.Sprintf("New submission from %s", name)
+	case label != "":
+		return "New submission from " + label
+	default:
+		return "New form submission"
+	}
 }
 
 func extractRequestHost(r *http.Request) string {
@@ -446,6 +568,32 @@ func extractRequestHost(r *http.Request) string {
 		return utils.ExtractHostname(referer)
 	}
 	return ""
+}
+
+// generateSubmissionReference returns a short unique-ish code included in the
+// subject (breaks email threading) and body (Reference block) of each notification.
+func generateSubmissionReference() string {
+	var b [4]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return fmt.Sprintf("MJ-%08X", uint32(time.Now().UnixNano()))
+	}
+	return "MJ-" + strings.ToUpper(hex.EncodeToString(b[:]))
+}
+
+// withSubmissionReference appends " · #MJ-XXXXXXXX" while keeping the subject <= 200 runes.
+func withSubmissionReference(subject, reference string) string {
+	subject = sanitizeSingleLine(strings.TrimSpace(subject))
+	suffix := " · #" + reference
+	const maxSubjectRunes = 200
+	sRunes, sufRunes := []rune(subject), []rune(suffix)
+	if len(sRunes)+len(sufRunes) > maxSubjectRunes {
+		keep := maxSubjectRunes - len(sufRunes)
+		if keep < 1 {
+			keep = 1
+		}
+		subject = strings.TrimSpace(string(sRunes[:keep]))
+	}
+	return subject + suffix
 }
 
 func sanitizeSingleLine(s string) string {

@@ -4,20 +4,64 @@ import { Dashboard } from './components/Dashboard'
 import { LoadingSpinner } from './components/Spinner'
 import { api, type User } from './lib/api'
 
+function parseVerifiedParam(): {
+  notice: string | null
+  error: string | null
+} {
+  const params = new URLSearchParams(window.location.search)
+  const verified = params.get('verified')
+  if (!verified) return { notice: null, error: null }
+
+  switch (verified) {
+    case '1':
+      return {
+        notice: 'Your email address is verified. Your forms are now active.',
+        error: null,
+      }
+    case 'expired':
+      return {
+        notice: null,
+        error:
+          'That verification link has expired. Sign in and click Resend verification email to get a fresh link.',
+      }
+    case 'invalid':
+      return {
+        notice: null,
+        error:
+          'That verification link is invalid or has already been used.',
+      }
+    case 'missing':
+      return {
+        notice: null,
+        error:
+          'That verification link was missing a token. Request a new email from your dashboard.',
+      }
+    default:
+      return {
+        notice: null,
+        error:
+          'We could not verify your email address right now. Please try again.',
+      }
+  }
+}
+
 export function App() {
   const [user, setUser] = useState<User | null>(null)
   const [checkingSession, setCheckingSession] = useState(true)
-  const [notice, setNotice] = useState<string | null>(() => {
-    const params = new URLSearchParams(window.location.search)
-    return params.get('verified') === '1'
-      ? 'Your email address has been verified! Your access keys are now active.'
-      : null
-  })
+  const [initialBanner] = useState(parseVerifiedParam)
+  const [notice, setNotice] = useState<string | null>(initialBanner.notice)
+  const [errorBanner, setErrorBanner] = useState<string | null>(
+    initialBanner.error,
+  )
+  const [initialResendCooldown, setInitialResendCooldown] = useState(0)
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
-    if (params.get('verified') === '1') {
-      window.history.replaceState({}, '', window.location.pathname)
+    if (params.has('verified')) {
+      params.delete('verified')
+      const qs = params.toString()
+      const cleanUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`
+      window.history.replaceState({}, '', cleanUrl)
     }
 
     let cancelled = false
@@ -46,6 +90,8 @@ export function App() {
     }
     setUser(null)
     setNotice(null)
+    setErrorBanner(null)
+    setInitialResendCooldown(0)
   }
 
   useEffect(() => {
@@ -70,9 +116,13 @@ export function App() {
   if (!user) {
     return (
       <AuthView
-        onAuthenticated={(authedUser, authNotice) => {
+        initialNotice={notice}
+        initialError={errorBanner}
+        onAuthenticated={(authedUser, authNotice, resendAfter) => {
           setUser(authedUser)
-          if (authNotice) setNotice(authNotice)
+          setNotice(authNotice ?? null)
+          setErrorBanner(null)
+          setInitialResendCooldown(resendAfter ?? 0)
         }}
       />
     )
@@ -82,6 +132,8 @@ export function App() {
     <Dashboard
       user={user}
       initialNotice={notice}
+      initialError={errorBanner}
+      initialResendCooldown={initialResendCooldown}
       onUserChange={setUser}
       onLogout={handleLogout}
     />

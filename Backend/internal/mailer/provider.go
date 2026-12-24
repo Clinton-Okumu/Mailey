@@ -5,14 +5,23 @@ import (
 	"log/slog"
 )
 
+// InlineImage is an image embedded in the email body via a cid: reference.
+type InlineImage struct {
+	Filename    string
+	ContentID   string
+	ContentType string
+	Content     []byte
+}
+
 // EmailMessage represents an outbound email payload.
 type EmailMessage struct {
-	From    string
-	To      string
-	ReplyTo string
-	Subject string
-	HTML    string
-	Text    string
+	From         string
+	To           string
+	ReplyTo      string
+	Subject      string
+	HTML         string
+	Text         string
+	InlineImages []InlineImage
 }
 
 // MailProvider abstracts the email delivery transport (Resend, Brevo, SES, etc.).

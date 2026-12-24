@@ -33,6 +33,8 @@ import { WorkspaceView } from './WorkspaceView'
 interface DashboardProps {
   user: User
   initialNotice?: string | null
+  initialError?: string | null
+  initialResendCooldown?: number
   onUserChange: (user: User) => void
   onLogout: () => void
 }
@@ -40,6 +42,8 @@ interface DashboardProps {
 export function Dashboard({
   user,
   initialNotice,
+  initialError,
+  initialResendCooldown = 0,
   onUserChange,
   onLogout,
 }: DashboardProps) {
@@ -48,7 +52,7 @@ export function Dashboard({
   )
   const [keys, setKeys] = useState<AccessKey[]>([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(initialError ?? null)
   const [notice, setNotice] = useState<string | null>(initialNotice ?? null)
 
   useEffect(() => {
@@ -97,8 +101,53 @@ export function Dashboard({
   }, [loading, section, selectedFormId, keys])
 
   const [resending, setResending] = useState(false)
+  const [resendCooldown, setResendCooldown] = useState(initialResendCooldown)
+  const [checkingVerification, setCheckingVerification] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [quickFindOpen, setQuickFindOpen] = useState(false)
+
+  // Tick down the resend verification cooldown button.
+  useEffect(() => {
+    if (resendCooldown <= 0) return
+    const timer = window.setTimeout(
+      () => setResendCooldown((prev) => Math.max(0, prev - 1)),
+      1000,
+    )
+    return () => window.clearTimeout(timer)
+  }, [resendCooldown])
+
+  // Silently re-check verification status when returning from an email tab.
+  useEffect(() => {
+    if (user.email_verified) return
+
+    let checking = false
+    const check = () => {
+      if (document.visibilityState !== 'visible' || checking) return
+      checking = true
+      api
+        .me()
+        .then((res) => {
+          if (res.user.email_verified) {
+            onUserChange(res.user)
+            setError(null)
+            setNotice('Your email address is verified. Your forms are now active.')
+          }
+        })
+        .catch(() => {
+          // ignore transient background check errors
+        })
+        .finally(() => {
+          checking = false
+        })
+    }
+
+    window.addEventListener('focus', check)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      window.removeEventListener('focus', check)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [user.email_verified, onUserChange])
 
   const welcomeStorageKey = `mailey:welcome_seen:${user.id}`
   const [welcomeOpen, setWelcomeOpen] = useState<boolean>(() => {
@@ -338,19 +387,51 @@ export function Dashboard({
   }
 
   const handleResendVerification = async () => {
+    if (resendCooldown > 0) return
     setResending(true)
     setError(null)
     try {
       const res = await api.resendVerification()
+      if (res.user) {
+        onUserChange(res.user)
+      }
+      if (res.retry_after && res.retry_after > 0) {
+        setResendCooldown(res.retry_after)
+      }
       setNotice(res.message || 'Verification email sent.')
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.retryAfter && err.retryAfter > 0) {
+          setResendCooldown(err.retryAfter)
+        }
+        setError(err.message)
+      } else {
+        setError('Failed to resend verification email.')
+      }
+    } finally {
+      setResending(false)
+    }
+  }
+
+  const handleCheckVerification = async () => {
+    setCheckingVerification(true)
+    setError(null)
+    try {
+      const res = await api.me()
+      onUserChange(res.user)
+      if (res.user.email_verified) {
+        setNotice('Your email address is verified. Your forms are now active.')
+      } else {
+        setNotice('Still waiting for verification. Click the link in your email inbox and try again.')
+      }
     } catch (err) {
       setError(
         err instanceof ApiError
           ? err.message
-          : 'Failed to resend verification email.',
+          : 'Could not check verification status.',
       )
     } finally {
-      setResending(false)
+      setCheckingVerification(false)
     }
   }
 
@@ -461,14 +542,28 @@ export function Dashboard({
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  disabled={resending}
-                  onClick={handleResendVerification}
-                  className="shrink-0 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
-                >
-                  {resending ? 'Sending...' : 'Resend verification email'}
-                </button>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={checkingVerification}
+                    onClick={() => void handleCheckVerification()}
+                    className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
+                  >
+                    {checkingVerification ? 'Checking...' : 'Check status'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={resending || resendCooldown > 0}
+                    onClick={() => void handleResendVerification()}
+                    className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
+                  >
+                    {resending
+                      ? 'Sending...'
+                      : resendCooldown > 0
+                        ? `Resend in ${resendCooldown}s`
+                        : 'Resend verification email'}
+                  </button>
+                </div>
               </div>
             )}
 
@@ -610,11 +705,14 @@ export function Dashboard({
           <AccountView
             user={user}
             resending={resending}
+            resendCooldown={resendCooldown}
+            checkingVerification={checkingVerification}
             onUserUpdated={(updatedUser, msg) => {
               onUserChange(updatedUser)
               setNotice(msg)
             }}
             onResendVerification={() => void handleResendVerification()}
+            onCheckVerification={() => void handleCheckVerification()}
             onLogout={onLogout}
           />
         )}

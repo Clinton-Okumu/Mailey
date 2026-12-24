@@ -3,6 +3,7 @@ package mailer
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -35,13 +36,21 @@ func NewResendProvider(apiKey, fromAddr string) *ResendProvider {
 	}
 }
 
+type resendAttachment struct {
+	Filename    string `json:"filename"`
+	Content     string `json:"content"`
+	ContentType string `json:"content_type,omitempty"`
+	ContentID   string `json:"content_id,omitempty"`
+}
+
 type resendRequest struct {
-	From    string   `json:"from"`
-	To      []string `json:"to"`
-	ReplyTo string   `json:"reply_to,omitempty"`
-	Subject string   `json:"subject"`
-	HTML    string   `json:"html"`
-	Text    string   `json:"text,omitempty"`
+	From        string             `json:"from"`
+	To          []string           `json:"to"`
+	ReplyTo     string             `json:"reply_to,omitempty"`
+	Subject     string             `json:"subject"`
+	HTML        string             `json:"html"`
+	Text        string             `json:"text,omitempty"`
+	Attachments []resendAttachment `json:"attachments,omitempty"`
 }
 
 func (p *ResendProvider) Send(ctx context.Context, msg EmailMessage) error {
@@ -57,6 +66,14 @@ func (p *ResendProvider) Send(ctx context.Context, msg EmailMessage) error {
 		Subject: msg.Subject,
 		HTML:    msg.HTML,
 		Text:    msg.Text,
+	}
+	for _, img := range msg.InlineImages {
+		payload.Attachments = append(payload.Attachments, resendAttachment{
+			Filename:    img.Filename,
+			Content:     base64.StdEncoding.EncodeToString(img.Content),
+			ContentType: img.ContentType,
+			ContentID:   img.ContentID,
+		})
 	}
 
 	body, err := json.Marshal(payload)

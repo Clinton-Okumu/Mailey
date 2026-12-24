@@ -5,8 +5,11 @@ import { ModalDialog } from './ModalDialog'
 interface AccountViewProps {
   user: User
   resending: boolean
+  resendCooldown?: number
+  checkingVerification?: boolean
   onUserUpdated: (user: User, notice: string) => void
   onResendVerification: () => void
+  onCheckVerification?: () => void
   onLogout: () => void
 }
 
@@ -52,8 +55,11 @@ function computeInitials(fullName: string, email: string): string {
 export function AccountView({
   user,
   resending,
+  resendCooldown = 0,
+  checkingVerification = false,
   onUserUpdated,
   onResendVerification,
+  onCheckVerification,
   onLogout,
 }: AccountViewProps) {
   const initialPrefs: EmailPrefs = {
@@ -330,14 +336,30 @@ export function AccountView({
                     : 'Verification pending'}
                 </span>
                 {!user.email_verified && (
-                  <button
-                    type="button"
-                    disabled={resending}
-                    onClick={onResendVerification}
-                    className="font-semibold text-slate-900 underline decoration-slate-300 underline-offset-2 hover:decoration-slate-900 disabled:opacity-50"
-                  >
-                    {resending ? 'Sending...' : 'Resend verification email'}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-3">
+                    {onCheckVerification && (
+                      <button
+                        type="button"
+                        disabled={checkingVerification}
+                        onClick={onCheckVerification}
+                        className="font-medium text-slate-600 underline decoration-slate-300 underline-offset-2 hover:text-slate-900 disabled:opacity-50"
+                      >
+                        {checkingVerification ? 'Checking...' : 'Check status'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={resending || resendCooldown > 0}
+                      onClick={onResendVerification}
+                      className="font-semibold text-slate-900 underline decoration-slate-300 underline-offset-2 hover:decoration-slate-900 disabled:opacity-50"
+                    >
+                      {resending
+                        ? 'Sending...'
+                        : resendCooldown > 0
+                          ? `Resend in ${resendCooldown}s`
+                          : 'Resend verification email'}
+                    </button>
+                  </div>
                 )}
               </div>
             </div>

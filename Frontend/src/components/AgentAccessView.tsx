@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { API_BASE_URL, type AccessKey } from '../lib/api'
+import { buildFormAgentPrompt } from '../lib/agentPrompt'
 import { CodeBlock } from './CodeBlock'
 
 interface AgentAccessViewProps {
@@ -23,17 +24,14 @@ export function AgentAccessView({ keys, onViewPlans }: AgentAccessViewProps) {
     keys[0] ??
     null
 
-  const pubKey = selectedKey?.public_key ?? 'ml_live_your_key_here'
   const endpoint = `${API_BASE_URL}/submit`
 
-  const agentPrompt = `Integrate Mailey as the form-to-email backend for this static site.
+  const agentPrompt = selectedKey
+    ? buildFormAgentPrompt({ endpoint, accessKey: selectedKey })
+    : `Integrate Mailey as the form-to-email backend for this static site.
 
 - Endpoint: POST ${endpoint}
-- Public Access Key: ${pubKey}
-- Content-Types: application/x-www-form-urlencoded, multipart/form-data, or application/json
-- Include hidden field accessKey="${pubKey}" and honeypot _gotcha="" (style="display:none" tabindex="-1" autocomplete="off")
-- Optional magic fields: subject, redirectTo, replyTo (or email for automatic Reply-To)
-- For fetch() requests, send Accept: application/json and check response.success === true`
+- No form has been created yet. Create a form in the Mailey dashboard first, then copy its per-form AI prompt here.`
 
   const copyPrompt = async () => {
     try {

@@ -301,3 +301,102 @@ func TestSanitizeSingleLineTruncatesValidUTF8(t *testing.T) {
 		t.Fatalf("expected CR/LF to be stripped, got %q", got)
 	}
 }
+
+func TestSubmitFormatsFieldsWithCanonicalOrderAndEmailRow(t *testing.T) {
+	ks := &mockKeyStore{key: baseKey(), allowIncrement: true}
+	mp := &mockMailer{}
+	h := NewSubmitHandler(ks, nil, nil, mp, nil, nil, discardLogger())
+
+	body := `{"accessKey":"ml_live_test123","full_name":"Alice Doe","email":"Alice@Example.com","phone_number":"","company_name":"Acme","message":"Need a quote"}`
+	req := httptest.NewRequest(http.MethodPost, "/submit", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Origin", "https://example.com")
+
+	rec := httptest.NewRecorder()
+	h.HandleSubmit(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if len(mp.sent) != 1 {
+		t.Fatalf("expected 1 email, got %d", len(mp.sent))
+	}
+	msg := mp.sent[0]
+	if !strings.HasPrefix(msg.Subject, "New submission from Alice Doe — Portfolio Contact · #MJ-") {
+		t.Fatalf("unexpected derived subject: %q", msg.Subject)
+	}
+	if !strings.Contains(msg.HTML, ">Reference<") || !strings.Contains(msg.HTML, "MJ-") {
+		t.Fatalf("expected Reference block in email body")
+	}
+	if msg.ReplyTo != "alice@example.com" {
+		t.Fatalf("unexpected reply-to: %q", msg.ReplyTo)
+	}
+	if !strings.Contains(msg.HTML, ">Full Name<") || !strings.Contains(msg.HTML, ">Email<") {
+		t.Fatalf("expected humanized labels in email body")
+	}
+	if strings.Contains(msg.HTML, "full_name") || strings.Contains(msg.HTML, "company_name") {
+		t.Fatalf("expected raw field keys to be hidden in favor of labels")
+	}
+	if strings.Contains(msg.HTML, "Phone Number") {
+		t.Fatalf("expected empty field to be skipped")
+	}
+	if !strings.Contains(msg.HTML, "Alice@Example.com") {
+		t.Fatalf("expected sender email value in field table")
+	}
+	order := []string{"Full Name", "Email", "Company Name", "Message"}
+	last := -1
+	for _, label := range order {
+		idx := strings.Index(msg.HTML, ">"+label+"<")
+		if idx == -1 {
+			t.Fatalf("missing field label %q", label)
+		}
+		if idx < last {
+			t.Fatalf("field %q out of order", label)
+		}
+		last = idx
+	}
+	if !strings.Contains(msg.Text, "Full Name\nAlice Doe") {
+		t.Fatalf("expected plain-text email to use humanized labels, got:\n%s", msg.Text)
+	}
+}
+
+func TestSubmitReplyToMagicFieldIsShownAsEmailRow(t *testing.T) {
+	ks := &mockKeyStore{key: baseKey(), allowIncrement: true}
+	mp := &mockMailer{}
+	h := NewSubmitHandler(ks, nil, nil, mp, nil, nil, discardLogger())
+
+	body := `{"accessKey":"ml_live_test123","replyTo":"Bob@Example.com","message":"Hi there"}`
+	req := httptest.NewRequest(http.MethodPost, "/submit", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Origin", "https://example.com")
+
+	rec := httptest.NewRecorder()
+	h.HandleSubmit(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	msg := mp.sent[0]
+	if msg.ReplyTo != "bob@example.com" {
+		t.Fatalf("unexpected reply-to: %q", msg.ReplyTo)
+	}
+	if !strings.Contains(msg.HTML, ">Email<") || !strings.Contains(msg.HTML, "bob@example.com") {
+		t.Fatalf("expected replyTo magic field to surface as Email row")
+	}
+}
+
+func TestHumanizeFieldLabel(t *testing.T) {
+	cases := map[string]string{
+		"full_name":    "Full Name",
+		"yourEmail":    "Your Email",
+		"phone-number": "Phone Number",
+		"message":      "Message",
+		"company":      "Company",
+	}
+	for in, want := range cases {
+		if got := humanizeFieldLabel(in); got != want {
+			t.Errorf("humanizeFieldLabel(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

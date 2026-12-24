@@ -10,9 +10,10 @@ import (
 )
 
 var (
-	ErrNotFound       = errors.New("record not found")
-	ErrDuplicateEmail = errors.New("email already registered")
-	ErrQuotaExceeded  = errors.New("monthly quota exceeded")
+	ErrNotFound            = errors.New("record not found")
+	ErrDuplicateEmail      = errors.New("email already registered")
+	ErrQuotaExceeded       = errors.New("monthly quota exceeded")
+	ErrVerificationExpired = errors.New("verification token expired")
 )
 
 // Open initializes a pgxpool.Pool tuned for free-tier PostgreSQL hosts (Neon/Supabase).
@@ -50,6 +51,8 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash TEXT NOT NULL,
     email_verified BOOLEAN NOT NULL DEFAULT false,
     verification_token TEXT,
+    verification_token_expires_at TIMESTAMPTZ,
+    verification_sent_at TIMESTAMPTZ,
     plan TEXT NOT NULL DEFAULT 'free',
     referral_source TEXT,
     full_name TEXT NOT NULL DEFAULT '',
@@ -59,6 +62,8 @@ CREATE TABLE IF NOT EXISTS users (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token_expires_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_sent_at TIMESTAMPTZ;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_source TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS full_name TEXT NOT NULL DEFAULT '';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS timezone TEXT NOT NULL DEFAULT 'UTC';

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { API_BASE_URL, type AccessKey } from '../lib/api'
+import { buildFormAgentPrompt } from '../lib/agentPrompt'
 import { buildHtmlSnippet, buildReactSnippet } from '../lib/snippets'
 import { CodeBlock } from './CodeBlock'
 
@@ -27,9 +28,9 @@ export function EndpointReadyCard({
 }: EndpointReadyCardProps) {
   const [revealed, setRevealed] = useState(false)
   const [snippetTab, setSnippetTab] = useState<'html' | 'react'>('html')
-  const [copiedField, setCopiedField] = useState<'url' | 'key' | 'snippet' | null>(
-    null,
-  )
+  const [copiedField, setCopiedField] = useState<
+    'url' | 'key' | 'snippet' | 'prompt' | null
+  >(null)
 
   const endpoint = `${API_BASE_URL}/submit`
   const snippetInput = {
@@ -37,6 +38,7 @@ export function EndpointReadyCard({
     publicKey: accessKey.public_key,
     label: accessKey.label,
   }
+  const agentPrompt = buildFormAgentPrompt({ endpoint, accessKey })
   const snippetText =
     snippetTab === 'html'
       ? buildHtmlSnippet(snippetInput)
@@ -44,7 +46,7 @@ export function EndpointReadyCard({
 
   const copyValue = async (
     value: string,
-    field: 'url' | 'key' | 'snippet',
+    field: 'url' | 'key' | 'snippet' | 'prompt',
   ) => {
     try {
       await navigator.clipboard.writeText(value)
@@ -261,6 +263,14 @@ export function EndpointReadyCard({
 
         <button
           type="button"
+          onClick={() => void copyValue(agentPrompt, 'prompt')}
+          className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 sm:text-sm"
+        >
+          {copiedField === 'prompt' ? 'Prompt copied!' : 'Copy AI prompt'}
+        </button>
+
+        <button
+          type="button"
           onClick={onOpenGuide}
           className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 sm:text-sm"
         >
@@ -269,8 +279,10 @@ export function EndpointReadyCard({
       </div>
 
       <p className="mt-3 text-xs text-slate-500">
-        Tip: The &ldquo;Send a test submission&rdquo; button posts a real entry
-        to your endpoint. No setup needed.
+        Tip: &ldquo;Copy AI prompt&rdquo; copies this form&apos;s endpoint, key,
+        and settings into one prompt for Cursor, Claude Code, or any coding
+        agent. &ldquo;Send a test submission&rdquo; posts a real test email to
+        your endpoint and skips your inbox.
       </p>
     </section>
   )

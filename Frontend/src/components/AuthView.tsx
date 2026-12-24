@@ -5,7 +5,13 @@ import { MaileyLogo } from './MaileyLogo'
 import { ThemeToggle } from './ThemeToggle'
 
 interface AuthViewProps {
-  onAuthenticated: (user: User, notice?: string) => void
+  initialNotice?: string | null
+  initialError?: string | null
+  onAuthenticated: (
+    user: User,
+    notice?: string,
+    retryAfter?: number,
+  ) => void
 }
 
 type AuthMode = 'login' | 'register'
@@ -106,26 +112,33 @@ const referralOptions = [
   'Other',
 ]
 
-export function AuthView({ onAuthenticated }: AuthViewProps) {
+export function AuthView({
+  initialNotice,
+  initialError,
+  onAuthenticated,
+}: AuthViewProps) {
   const [mode, setMode] = useState<AuthMode>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [referralSource, setReferralSource] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(initialNotice ?? null)
+  const [error, setError] = useState<string | null>(initialError ?? null)
   const formRef = useRef<HTMLFormElement>(null)
   useUserInvalidSync(formRef)
 
   const switchMode = (next: AuthMode) => {
     setMode(next)
     setError(null)
+    setNotice(null)
   }
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
 
     setError(null)
+    setNotice(null)
     setSubmitting(true)
     try {
       if (mode === 'register') {
@@ -134,7 +147,7 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
           password,
           referralSource || undefined,
         )
-        onAuthenticated(res.user, res.message)
+        onAuthenticated(res.user, res.message, res.retry_after)
       } else {
         const res = await api.login(email.trim(), password)
         onAuthenticated(res.user)
@@ -213,6 +226,28 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
                 Create account
               </button>
             </div>
+
+            {notice && (
+              <div
+                role="status"
+                className="mb-5 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+              >
+                <svg
+                  aria-hidden="true"
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="12" cy="12" r="10" />
+                  <path d="m9 12 2 2 4-4" />
+                </svg>
+                <span>{notice}</span>
+              </div>
+            )}
 
             {error && (
               <div

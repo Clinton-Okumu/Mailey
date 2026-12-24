@@ -346,15 +346,18 @@ func (h *KeyHandler) HandleTestKey(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		replyTo = normalized
-	} else {
-		replyTo = "test@mailey.dev"
 	}
 
-	fields := []mailer.FormField{
-		{Name: "email", Value: replyTo},
-		{Name: "message", Value: message},
-		{Name: "name", Value: name},
+	// Build fields through the same pipeline as real submissions so the test email
+	// mirrors production formatting, ordering, and skip-empty behavior.
+	payload := map[string]string{
+		"name":    name,
+		"message": message,
 	}
+	if replyTo != "" {
+		payload["email"] = replyTo
+	}
+	fields := extractDisplayFields(payload)
 
 	var intentBadge, replyDraft string
 	if key.AIEnabled {
@@ -383,14 +386,24 @@ func (h *KeyHandler) HandleTestKey(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Always mark test emails clearly in the subject.
+	if !strings.HasPrefix(strings.ToUpper(subject), "[TEST]") {
+		subject = "[TEST] " + subject
+	}
+	reference := generateSubmissionReference()
+	subject = withSubmissionReference(subject, reference)
+
 	htmlBody, textBody, err := mailer.RenderSubmissionEmail(mailer.SubmissionTemplateData{
 		FormLabel:   key.Label,
 		Subject:     subject,
 		Fields:      fields,
 		ReplyTo:     replyTo,
 		ReplyDraft:  replyDraft,
-		SourceHost:  "dashboard-test",
+		SourceHost:  "Mailey dashboard test",
 		IntentBadge: intentBadge,
+		SubmittedAt: time.Now().Format("02 Jan 2006, 15:04 MST"),
+		Reference:   reference,
+		IsTest:      true,
 	})
 	if err != nil {
 		utils.WriteJSONError(w, http.StatusInternalServerError, "failed to render test email")
@@ -408,11 +421,12 @@ func (h *KeyHandler) HandleTestKey(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.mailer.Send(r.Context(), mailer.EmailMessage{
-		To:      key.RecipientEmail,
-		ReplyTo: replyTo,
-		Subject: subject,
-		HTML:    htmlBody,
-		Text:    textBody,
+		To:           key.RecipientEmail,
+		ReplyTo:      replyTo,
+		Subject:      subject,
+		HTML:         htmlBody,
+		Text:         textBody,
+		InlineImages: []mailer.InlineImage{mailer.LogoInlineImage()},
 	}); err != nil {
 		h.logger.Error("test mail dispatch failed; rolling back quota", "key_id", key.ID, "error", err)
 		rbCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -424,47 +438,14 @@ func (h *KeyHandler) HandleTestKey(w http.ResponseWriter, r *http.Request) {
 
 	key.MonthlyCount++
 
-	var savedSub *store.Submission
-	if h.submissions != nil {
-		sub := &store.Submission{
-			AccessKeyID:  key.ID,
-			FormLabel:    key.Label,
-			UserID:       key.UserID,
-			Subject:      subject,
-			SenderEmail:  replyTo,
-			Fields:       map[string]string{"name": name, "email": replyTo, "message": message},
-			IsSpam:       false,
-			IsRead:       false,
-			AIIntentTag:  intentBadge,
-			AIReplyDraft: replyDraft,
-			SourceHost:   "dashboard-test",
-		}
-		if err := h.submissions.CreateSubmission(r.Context(), sub); err != nil {
-			h.logger.Warn("failed to store test submission", "key_id", key.ID, "error", err)
-		} else {
-			savedSub = sub
-			if key.AutoTrackLeads && h.leads != nil {
-				subID := sub.ID
-				_ = h.leads.CreateLead(r.Context(), &store.Lead{
-					UserID:       key.UserID,
-					AccessKeyID:  key.ID,
-					SubmissionID: &subID,
-					Name:         name,
-					Email:        replyTo,
-					Subject:      subject,
-					Message:      message,
-					Stage:        "new",
-				})
-			}
-		}
-	}
-
+	// Test sends are not persisted to the Inbox or converted into Leads,
+	// so they never mix with real submissions.
 	_ = utils.WriteJSON(w, http.StatusOK, utils.Envelope{
 		"success":       true,
-		"message":       fmt.Sprintf("Test submission delivered to %s.", key.RecipientEmail),
+		"message":       fmt.Sprintf("Test email sent to %s. Test sends are not saved to your Inbox or Leads.", key.RecipientEmail),
 		"ai_intent_tag": intentBadge,
+		"reference":     reference,
 		"key":           key,
-		"submission":    savedSub,
 	})
 }
 

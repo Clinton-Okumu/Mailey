@@ -124,9 +124,11 @@ export interface TestSubmissionResult {
 
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  retryAfter?: number
+  constructor(status: number, message: string, retryAfter?: number) {
     super(message)
     this.status = status
+    this.retryAfter = retryAfter
   }
 }
 
@@ -153,7 +155,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       typeof data.error === 'string' && data.error
         ? data.error
         : `Request failed (${res.status})`
-    throw new ApiError(res.status, msg)
+    const retryAfter =
+      typeof data.retry_after === 'number' ? data.retry_after : undefined
+    throw new ApiError(res.status, msg, retryAfter)
   }
 
   return data as T
@@ -163,17 +167,20 @@ export const api = {
   me: () => request<{ success: true; user: User }>('/api/v1/auth/me'),
 
   register: (email: string, password: string, referralSource?: string) =>
-    request<{ success: true; user: User; message?: string }>(
-      '/api/v1/auth/register',
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          email,
-          password,
-          ...(referralSource ? { referral_source: referralSource } : {}),
-        }),
-      },
-    ),
+    request<{
+      success: true
+      user: User
+      message?: string
+      retry_after?: number
+      verification_email_sent?: boolean
+    }>('/api/v1/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        email,
+        password,
+        ...(referralSource ? { referral_source: referralSource } : {}),
+      }),
+    }),
 
   login: (email: string, password: string) =>
     request<{ success: true; user: User }>('/api/v1/auth/login', {
@@ -185,10 +192,12 @@ export const api = {
     request<{ success: true }>('/api/v1/auth/logout', { method: 'POST' }),
 
   resendVerification: () =>
-    request<{ success: true; message: string }>(
-      '/api/v1/auth/resend-verification',
-      { method: 'POST' },
-    ),
+    request<{
+      success: true
+      message: string
+      user?: User
+      retry_after?: number
+    }>('/api/v1/auth/resend-verification', { method: 'POST' }),
 
   updateProfile: (payload: {
     full_name?: string

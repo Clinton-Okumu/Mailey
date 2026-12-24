@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"fmt"
+	"html/template"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -17,7 +18,34 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-const sessionTTL = 7 * 24 * time.Hour
+const (
+	sessionTTL                 = 7 * 24 * time.Hour
+	verificationTokenTTL       = 24 * time.Hour
+	verificationResendCooldown = 60 * time.Second
+)
+
+var verifyResultTmpl = template.Must(template.New("verifyResult").Parse(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} — Mailey</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0b1120; color: #f8fafc; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 16px; }
+    .card { background: #111827; border: 1px solid #334155; border-radius: 16px; max-width: 440px; width: 100%; padding: 32px; text-align: center; }
+    h1 { font-size: 20px; margin: 0 0 10px; color: #f8fafc; }
+    p { font-size: 14px; line-height: 1.6; color: #94a3b8; margin: 0 0 24px; }
+    a { display: inline-block; background: #f8fafc; color: #0f172a; text-decoration: none; padding: 10px 20px; border-radius: 10px; font-size: 14px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>{{.Title}}</h1>
+    <p>{{.Message}}</p>
+    {{if .ActionURL}}<a href="{{.ActionURL}}">{{.ActionLabel}}</a>{{end}}
+  </div>
+</body>
+</html>`))
 
 // dummyPasswordHash is compared against when a login email is unknown so that
 // response timing does not reveal whether an account exists.
@@ -141,9 +169,11 @@ func (h *AuthHandler) HandleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 
 	notice := "Account created. Check your inbox to verify your email address before form submissions go live."
+	var emailSent = true
 	if err := h.sendVerificationEmail(r, user.Email, verifyToken); err != nil {
+		emailSent = false
 		h.logger.Error("failed to send verification email on register", "user_id", user.ID, "error", err)
-		notice = "Account created, but we couldn't send the verification email. Check Backend/.env mail settings, then resend it from Account."
+		notice = friendlyMailError(err, "Account created, but we couldn't send the verification email yet.")
 	}
 
 	jwtToken, err := h.setSessionCookie(w, user)
@@ -153,12 +183,17 @@ func (h *AuthHandler) HandleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_ = utils.WriteJSON(w, http.StatusCreated, utils.Envelope{
-		"success": true,
-		"user":    user,
-		"token":   jwtToken,
-		"message": notice,
-	})
+	resp := utils.Envelope{
+		"success":                 true,
+		"user":                    user,
+		"token":                   jwtToken,
+		"verification_email_sent": emailSent,
+		"message":                 notice,
+	}
+	if emailSent {
+		resp["retry_after"] = int(verificationResendCooldown.Seconds())
+	}
+	_ = utils.WriteJSON(w, http.StatusCreated, resp)
 }
 
 func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
@@ -420,18 +455,21 @@ func (h *AuthHandler) HandleDeleteAccount(w http.ResponseWriter, r *http.Request
 func (h *AuthHandler) HandleVerifyEmail(w http.ResponseWriter, r *http.Request) {
 	token := strings.TrimSpace(r.URL.Query().Get("token"))
 	if token == "" {
-		utils.WriteSubmissionError(w, r, http.StatusBadRequest, "Missing verification token.")
+		h.respondVerifyResult(w, r, http.StatusBadRequest, "missing", "Missing verification token", "This verification link is incomplete. Request a new email from your Mailey dashboard.")
 		return
 	}
 
 	user, err := h.users.VerifyEmailByToken(r.Context(), token)
 	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			utils.WriteSubmissionError(w, r, http.StatusBadRequest, "Verification link is invalid or has already been used.")
-			return
+		switch {
+		case errors.Is(err, store.ErrVerificationExpired):
+			h.respondVerifyResult(w, r, http.StatusGone, "expired", "Verification link expired", "That link has expired. Sign in to Mailey and resend a fresh verification email.")
+		case errors.Is(err, store.ErrNotFound):
+			h.respondVerifyResult(w, r, http.StatusBadRequest, "invalid", "Verification link invalid", "This verification link is invalid or has already been used.")
+		default:
+			h.logger.Error("verify email failed", "error", err)
+			h.respondVerifyResult(w, r, http.StatusInternalServerError, "error", "Verification failed", "We couldn't verify your email right now. Please try again.")
 		}
-		h.logger.Error("verify email failed", "error", err)
-		utils.WriteSubmissionError(w, r, http.StatusInternalServerError, "Could not verify email address.")
 		return
 	}
 
@@ -448,9 +486,35 @@ func (h *AuthHandler) HandleVerifyEmail(w http.ResponseWriter, r *http.Request) 
 		http.Redirect(w, r, h.appBaseURL+"/?verified=1", http.StatusFound)
 		return
 	}
+	h.writeVerifyHTML(w, http.StatusOK, "Email verified", "Your Mailey account is now verified and ready to receive form submissions.", "", "")
+}
+
+func (h *AuthHandler) respondVerifyResult(w http.ResponseWriter, r *http.Request, status int, code, title, msg string) {
+	if utils.WantsJSON(r) {
+		utils.WriteJSONError(w, status, msg)
+		return
+	}
+	if h.appBaseURL != "" {
+		http.Redirect(w, r, h.appBaseURL+"/?verified="+url.QueryEscape(code), http.StatusFound)
+		return
+	}
+	h.writeVerifyHTML(w, status, title, msg, "", "")
+}
+
+func (h *AuthHandler) writeVerifyHTML(w http.ResponseWriter, status int, title, msg, actionURL, actionLabel string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(`<!DOCTYPE html><html><body style="font-family:sans-serif;text-align:center;padding:48px;"><h1>Email Verified</h1><p>Your Mailey account is now verified and ready to receive form submissions.</p></body></html>`))
+	w.WriteHeader(status)
+	_ = verifyResultTmpl.Execute(w, struct {
+		Title       string
+		Message     string
+		ActionURL   string
+		ActionLabel string
+	}{
+		Title:       title,
+		Message:     msg,
+		ActionURL:   actionURL,
+		ActionLabel: actionLabel,
+	})
 }
 
 func (h *AuthHandler) HandleResendVerification(w http.ResponseWriter, r *http.Request) {
@@ -463,9 +527,26 @@ func (h *AuthHandler) HandleResendVerification(w http.ResponseWriter, r *http.Re
 	if user.EmailVerified {
 		_ = utils.WriteJSON(w, http.StatusOK, utils.Envelope{
 			"success": true,
-			"message": "Email is already verified.",
+			"user":    user,
+			"message": "Your email is already verified.",
 		})
 		return
+	}
+
+	if user.VerificationSentAt != nil {
+		elapsed := time.Since(*user.VerificationSentAt)
+		if elapsed < verificationResendCooldown {
+			remaining := int((verificationResendCooldown - elapsed).Seconds()) + 1
+			if remaining < 1 {
+				remaining = 1
+			}
+			_ = utils.WriteJSON(w, http.StatusTooManyRequests, utils.Envelope{
+				"success":     false,
+				"error":       fmt.Sprintf("Please wait %ds before requesting another verification email.", remaining),
+				"retry_after": remaining,
+			})
+			return
+		}
 	}
 
 	verifyToken, err := tokens.GenerateRandomHex(32)
@@ -473,7 +554,8 @@ func (h *AuthHandler) HandleResendVerification(w http.ResponseWriter, r *http.Re
 		utils.WriteJSONError(w, http.StatusInternalServerError, "failed to generate verification token")
 		return
 	}
-	if err := h.users.UpdateVerificationToken(r.Context(), user.ID, verifyToken); err != nil {
+	expiresAt := time.Now().UTC().Add(verificationTokenTTL)
+	if err := h.users.UpdateVerificationToken(r.Context(), user.ID, verifyToken, expiresAt); err != nil {
 		h.logger.Error("update verification token failed", "user_id", user.ID, "error", err)
 		utils.WriteJSONError(w, http.StatusInternalServerError, "failed to refresh verification token")
 		return
@@ -481,14 +563,29 @@ func (h *AuthHandler) HandleResendVerification(w http.ResponseWriter, r *http.Re
 
 	if err := h.sendVerificationEmail(r, user.Email, verifyToken); err != nil {
 		h.logger.Error("resend verification email failed", "user_id", user.ID, "error", err)
-		utils.WriteJSONError(w, http.StatusBadGateway, "Couldn't send the verification email. Check that MAIL_FROM uses a verified domain in Resend and that RESEND_API_KEY is valid.")
+		utils.WriteJSONError(w, http.StatusBadGateway, friendlyMailError(err, "Couldn't send the verification email."))
 		return
 	}
 
 	_ = utils.WriteJSON(w, http.StatusOK, utils.Envelope{
-		"success": true,
-		"message": "Verification email sent.",
+		"success":     true,
+		"message":     fmt.Sprintf("Verification email sent to %s. Check your inbox (and spam folder).", user.Email),
+		"retry_after": int(verificationResendCooldown.Seconds()),
 	})
+}
+
+func friendlyMailError(err error, prefix string) string {
+	lower := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(lower, "domain is not verified") || strings.Contains(lower, "verify a domain"):
+		return prefix + " Your MAIL_FROM domain is not verified in Resend yet. Add a verified domain in Resend or set MAIL_FROM=\"Mailey <onboarding@resend.dev>\" in Backend/.env for local testing."
+	case strings.Contains(lower, "only send testing emails to your own"):
+		return prefix + " Resend's onboarding@resend.dev sender can only deliver to your own Resend account email until you verify a domain."
+	case strings.Contains(lower, "status 401") || strings.Contains(lower, "api key"):
+		return prefix + " Check that RESEND_API_KEY in Backend/.env is valid."
+	default:
+		return prefix + " Check Backend/.env mail settings (RESEND_API_KEY and MAIL_FROM) and server logs."
+	}
 }
 
 func (h *AuthHandler) sendVerificationEmail(r *http.Request, recipient, verifyToken string) error {
@@ -498,10 +595,11 @@ func (h *AuthHandler) sendVerificationEmail(r *http.Request, recipient, verifyTo
 		return err
 	}
 	return h.mailer.Send(r.Context(), mailer.EmailMessage{
-		To:      recipient,
-		Subject: "Verify your Mailey email address",
-		HTML:    htmlBody,
-		Text:    textBody,
+		To:           recipient,
+		Subject:      "Verify your Mailey email address",
+		HTML:         htmlBody,
+		Text:         textBody,
+		InlineImages: []mailer.InlineImage{mailer.LogoInlineImage()},
 	})
 }
 
