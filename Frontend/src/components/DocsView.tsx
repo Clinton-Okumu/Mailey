@@ -991,33 +991,94 @@ Accept: application/json
               </div>
             </div>
 
-            <H2>1. Get a token</H2>
+            <H2>1. Create a scoped API token</H2>
             <P>
-              The MCP server uses the same session token as the dashboard API.
-              Sign in with your Mailey account email and password to get a token
-              (valid for 7 days):
+              Go to <strong>Agent access → API tokens</strong> in the dashboard
+              and create a token. Pick the smallest scope your agent needs — the
+              plaintext <code className="font-mono text-xs">ml_tok_...</code> value
+              is shown only once, so copy it into your MCP client&apos;s config
+              immediately. Only its SHA-256 hash is stored server-side.
+            </P>
+            <DocTable
+              headers={['Scope', 'Can do', 'Cannot do']}
+              rows={[
+                [
+                  'read',
+                  'List forms, submissions, and leads; inspect account.',
+                  'Create, update, track, rotate, or delete anything.',
+                ],
+                [
+                  'write',
+                  'Everything in read, plus create/update forms, mark submissions, track leads, and update lead stage/notes/follow-up.',
+                  'Rotate keys or delete forms, submissions, or leads.',
+                ],
+                [
+                  'manage',
+                  'Everything in write, plus rotate form keys and delete forms/submissions/leads.',
+                  'Destructive calls still require confirm_destructive=true.',
+                ],
+              ]}
+            />
+            <P>
+              You can also create tokens programmatically while signed in:
             </P>
             <div className="mt-4 overflow-hidden rounded-xl border border-slate-800 bg-slate-950 code-surface">
               <CodeBlock
-                code={`curl -X POST "${API_BASE_URL}/api/v1/auth/login" \\
-  -H "Content-Type: application/json" \\
-  -d '{"email":"you@example.com","password":"your-password"}'
+                code={`# Dashboard session cookie is used automatically in the browser.
+# From curl, pass your login token as a Bearer header:
+curl -X POST "${API_BASE_URL}/api/v1/api-tokens" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <session-jwt>" \
+  -d '{"name":"Cursor — read only","scope":"read","expires_in_days":90}'
 
-# Response includes:
-# { "success": true, "token": "eyJhbGciOi...", ... }`}
+# Response (token shown once):
+# { "success": true, "token": "ml_tok_...", "api_token": { "scope": "read", ... } }
+
+# Revoke anytime:
+curl -X DELETE "${API_BASE_URL}/api/v1/api-tokens/<token-id>" \
+  -H "Authorization: Bearer <session-jwt>"`}
                 language="bash"
                 className="p-5"
               />
             </div>
             <Callout tone="warning" title="Keep this token secret">
               <p>
-                The MCP token grants full access to your Mailey account, unlike
-                the public <code className="font-mono">ml_live_...</code> form
-                access key. Store it in your MCP client&apos;s environment or
-                secrets config and never ship it in client-side code. Tokens
-                expire after 7 days; log in again to refresh.
+                An API token grants access according to its scope, unlike the
+                public <code className="font-mono">ml_live_...</code> form access
+                key. Store it in your MCP client&apos;s environment or secrets
+                config and never ship it in client-side code. Revoke tokens from
+                Agent access if a client is decommissioned or compromised.
+                Dashboard session JWTs (7-day login tokens) still work on /mcp
+                temporarily for backwards compatibility and are treated as{' '}
+                <code className="font-mono">manage</code> scope — prefer scoped
+                API tokens for agents.
               </p>
             </Callout>
+
+            <H2>Destructive tools need explicit confirmation</H2>
+            <P>
+              Even with a <code className="font-mono text-xs">manage</code> token,
+              <code className="font-mono text-xs"> delete_form</code>,{' '}
+              <code className="font-mono text-xs">delete_submission</code>,{' '}
+              <code className="font-mono text-xs">delete_lead</code>, and{' '}
+              <code className="font-mono text-xs">rotate_form_key</code> require{' '}
+              <code className="font-mono text-xs">confirm_destructive: true</code>{' '}
+              in their arguments. Without it the call fails with an error and
+              changes nothing — agents should ask you first, then re-call with the
+              flag.
+            </P>
+            <div className="mt-4 overflow-hidden rounded-xl border border-slate-800 bg-slate-950 code-surface">
+              <CodeBlock
+                code={`// First call (no confirmation) → error, nothing deleted:
+{ "name": "delete_lead", "arguments": { "lead_id": "…" } }
+
+// After the user approves, re-call with confirmation:
+{ "name": "delete_lead",
+  "arguments": { "lead_id": "…", "confirm_destructive": true } }`}
+                language="js"
+                className="p-5"
+              />
+            </div>
 
             <H2>2. Connect your MCP client</H2>
             <H3>Claude Code / CLI</H3>
@@ -1131,7 +1192,8 @@ Accept: application/json
               <p>
                 In local dev the endpoint is{' '}
                 <code className="font-mono">http://localhost:8080/mcp</code>. Use
-                the token returned by <code className="font-mono">POST /api/v1/auth/login</code>{' '}
+                an API token created in Agent access (or a session token from{' '}
+                <code className="font-mono">POST /api/v1/auth/login</code>).{' '}
                 on the same origin.
               </p>
             </Callout>

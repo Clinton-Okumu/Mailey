@@ -62,14 +62,19 @@ func SetupRoutes(a *app.Application) http.Handler {
 	apiMux.Handle("PATCH /api/v1/leads/{id}", a.AuthMW.RequireAuth(http.HandlerFunc(a.LeadHandler.HandleUpdateLead)))
 	apiMux.Handle("DELETE /api/v1/leads/{id}", a.AuthMW.RequireAuth(http.HandlerFunc(a.LeadHandler.HandleDeleteLead)))
 
+	apiMux.Handle("GET /api/v1/api-tokens", a.AuthMW.RequireAuth(http.HandlerFunc(a.APITokenHandler.HandleListAPITokens)))
+	apiMux.Handle("POST /api/v1/api-tokens", a.AuthMW.RequireAuth(http.HandlerFunc(a.APITokenHandler.HandleCreateAPIToken)))
+	apiMux.Handle("DELETE /api/v1/api-tokens/{id}", a.AuthMW.RequireAuth(http.HandlerFunc(a.APITokenHandler.HandleRevokeAPIToken)))
+
 	strictCORS := middleware.StrictCORS(a.Config.CORSAllowedOrigins)
 	mux.Handle("/api/v1/", strictCORS(apiMux))
 
-	// Hosted Streamable-HTTP MCP server for AI agents (authenticated via Bearer JWT).
+	// Hosted Streamable-HTTP MCP server for AI agents.
+	// Accepts a personal API token (ml_tok_..., scoped) or a dashboard session JWT.
 	// mcpCORS answers OPTIONS preflight before auth and allows MCP headers.
 	mux.Handle(
 		"/mcp",
-		mcpCORS(a.AuthMW.RequireAuth(http.HandlerFunc(a.MCPHandler.Handle))),
+		mcpCORS(a.AuthMW.RequireMCPAuthorization(http.HandlerFunc(a.MCPHandler.Handle))),
 	)
 
 	return mux

@@ -1,0 +1,77 @@
+# Mailey
+
+> Mailey is a form-to-email backend for static websites and modern web apps.
+> Point any HTML form or `fetch()` call at `POST /submit` with a public
+> `ml_live_...` access key and submissions are validated, spam-filtered,
+> formatted into a clean dark-themed email (with logo, unique reference, and
+> humanized fields), delivered via Resend, and stored for the dashboard
+> Inbox and Leads pipeline. Dashboard test emails are marked `[TEST]` and
+> are not stored. No file attachments are stored.
+
+## Quick start
+
+Create a form in the Mailey dashboard to get a public access key, then:
+
+```html
+<form action="https://api.example.com/submit" method="POST">
+  <input type="hidden" name="accessKey" value="ml_live_..." />
+  <input type="text" name="_gotcha" style="display:none" tabindex="-1" autocomplete="off" />
+  <input type="text" name="name" placeholder="Your name" required />
+  <input type="email" name="email" placeholder="you@example.com" required />
+  <textarea name="message" placeholder="Your message" required></textarea>
+  <button type="submit">Send</button>
+</form>
+```
+
+Works with plain HTML, React, Next.js, Vue, Nuxt, Svelte, Astro, Hugo,
+Gatsby, Webflow, and other site builders — the public access key is safe to
+embed client-side. Protect forms with allowed domains, the `_gotcha`
+honeypot, and optional AI triage (spam/intent/reply drafts, fail-open).
+
+## Magic fields
+
+- `accessKey` (required) — public `ml_live_...` key identifying the form.
+- `subject` — overrides the derived notification subject; a unique
+  `#MJ-XXXXXXXX` reference is always appended.
+- `redirectTo` — validated redirect after browser form posts.
+- `replyTo` / `email` — validated sender email used as Reply-To.
+- `_gotcha` / `honeypot` — hidden anti-spam trap; filled values are
+  silently accepted without email or quota use.
+
+Responses: JSON (`Accept: application/json`) or 302 redirect / HTML error
+page for browser posts. Bodies are capped at 128 KB.
+
+## Dashboard
+
+- **Inbox** — stored submissions (Inbox/Spam/All), read state, AI tags and
+  reply drafts, CSV export.
+- **Leads** — tracked pipeline (`new`, `contacted`, `qualified`, `won`,
+  `lost`) with notes and next follow-up; leads expose both `created_at`
+  (when tracked) and `submission_created_at` (when originally submitted).
+- **Docs** — in-dashboard documentation portal covering snippets for every
+  framework, magic fields, HTTP responses, domain locking, AI triage,
+  troubleshooting, and FAQ.
+- **Agent access** — per-form Copy AI prompt plus scoped API-token
+  management for coding agents.
+
+## MCP server
+
+Mailey runs a hosted Streamable-HTTP Model Context Protocol server at
+`POST /mcp` (JSON-RPC 2.0: `initialize`, `ping`, `tools/list`,
+`tools/call`). Create a scoped personal API token in
+**Agent access → API tokens** (plaintext `ml_tok_...` shown once; only its
+SHA-256 hash is stored) and send it as
+`Authorization: Bearer <api-token>`. Scopes are hierarchical:
+`read` < `write` < `manage`. Destructive tools (`delete_form`,
+`delete_submission`, `delete_lead`, `rotate_form_key`) require `manage`
+scope and `confirm_destructive=true`. A dashboard session JWT also works
+temporarily and is treated as `manage` scope.
+
+Tools: `get_account`, `list_forms`, `get_form`, `create_form`,
+`update_form`, `rotate_form_key`, `delete_form`, `list_submissions`,
+`update_submission`, `delete_submission`, `list_leads`,
+`list_untracked_submissions`, `track_submission_as_lead`, `update_lead`,
+`delete_lead`.
+
+REST API for tokens (session-authenticated):
+`GET/POST /api/v1/api-tokens`, `DELETE /api/v1/api-tokens/{id}`.

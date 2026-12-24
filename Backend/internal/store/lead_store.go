@@ -28,8 +28,11 @@ type Lead struct {
 	Stage        string            `json:"stage"`
 	Notes        string            `json:"notes"`
 	NextFollowUp *time.Time        `json:"next_follow_up,omitempty"`
-	CreatedAt    time.Time         `json:"created_at"`
-	UpdatedAt    time.Time         `json:"updated_at"`
+	// SubmissionCreatedAt is when the original form submission arrived
+	// (may precede CreatedAt, which is when the lead was tracked).
+	SubmissionCreatedAt *time.Time `json:"submission_created_at,omitempty"`
+	CreatedAt           time.Time  `json:"created_at"`
+	UpdatedAt           time.Time  `json:"updated_at"`
 }
 
 type LeadCounts struct {
@@ -105,7 +108,7 @@ func (s *PostgresLeadStore) CreateLeadFromSubmission(ctx context.Context, userID
 	var rawFields []byte
 	err := s.db.QueryRow(ctx, `
 		SELECT s.id, s.access_key_id, ak.label, s.user_id, s.subject, s.sender_email, s.fields,
-		       s.source_host, s.ai_intent_tag, s.ai_reply_draft
+		       s.source_host, s.ai_intent_tag, s.ai_reply_draft, s.created_at
 		FROM submissions s
 		JOIN access_keys ak ON ak.id = s.access_key_id
 		WHERE s.id = $1 AND s.user_id = $2
@@ -120,6 +123,7 @@ func (s *PostgresLeadStore) CreateLeadFromSubmission(ctx context.Context, userID
 		&sub.SourceHost,
 		&sub.AIIntentTag,
 		&sub.AIReplyDraft,
+		&sub.CreatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
@@ -147,6 +151,10 @@ func (s *PostgresLeadStore) CreateLeadFromSubmission(ctx context.Context, userID
 		AIIntentTag:  sub.AIIntentTag,
 		AIReplyDraft: sub.AIReplyDraft,
 		Stage:        "new",
+	}
+	if !sub.CreatedAt.IsZero() {
+		subCreated := sub.CreatedAt
+		lead.SubmissionCreatedAt = &subCreated
 	}
 	if lead.Email == "" {
 		lead.Email = firstFieldValue(fields, "email", "replyTo")
@@ -191,7 +199,7 @@ func (s *PostgresLeadStore) ListLeads(ctx context.Context, userID, stage, filter
 		       l.name, l.email, l.subject, l.message, l.stage, l.notes,
 		       l.next_follow_up, l.created_at, l.updated_at,
 		       COALESCE(s.fields, '{}'::jsonb), COALESCE(s.source_host, ''),
-		       COALESCE(s.ai_intent_tag, ''), COALESCE(s.ai_reply_draft, '')
+		       COALESCE(s.ai_intent_tag, ''), COALESCE(s.ai_reply_draft, ''), s.created_at
 		FROM leads l
 		JOIN access_keys ak ON ak.id = l.access_key_id
 		LEFT JOIN submissions s ON s.id = l.submission_id
@@ -216,6 +224,7 @@ func (s *PostgresLeadStore) ListLeads(ctx context.Context, userID, stage, filter
 	for rows.Next() {
 		var l Lead
 		var rawFields []byte
+		var subCreatedAt *time.Time
 		if err := rows.Scan(
 			&l.ID,
 			&l.UserID,
@@ -235,9 +244,11 @@ func (s *PostgresLeadStore) ListLeads(ctx context.Context, userID, stage, filter
 			&l.SourceHost,
 			&l.AIIntentTag,
 			&l.AIReplyDraft,
+			&subCreatedAt,
 		); err != nil {
 			return nil, err
 		}
+		l.SubmissionCreatedAt = subCreatedAt
 		l.Fields = map[string]string{}
 		if len(rawFields) > 0 {
 			_ = json.Unmarshal(rawFields, &l.Fields)
@@ -363,12 +374,13 @@ func firstFieldValue(fields map[string]string, names ...string) string {
 func (s *PostgresLeadStore) UpdateLead(ctx context.Context, userID, id string, update LeadUpdate) (*Lead, error) {
 	var existing Lead
 	var rawFields []byte
+	var subCreatedAt *time.Time
 	err := s.db.QueryRow(ctx, `
 		SELECT l.id, l.user_id, l.access_key_id, ak.label, l.submission_id,
 		       l.name, l.email, l.subject, l.message, l.stage, l.notes,
 		       l.next_follow_up, l.created_at, l.updated_at,
 		       COALESCE(s.fields, '{}'::jsonb), COALESCE(s.source_host, ''),
-		       COALESCE(s.ai_intent_tag, ''), COALESCE(s.ai_reply_draft, '')
+		       COALESCE(s.ai_intent_tag, ''), COALESCE(s.ai_reply_draft, ''), s.created_at
 		FROM leads l
 		JOIN access_keys ak ON ak.id = l.access_key_id
 		LEFT JOIN submissions s ON s.id = l.submission_id
@@ -392,7 +404,9 @@ func (s *PostgresLeadStore) UpdateLead(ctx context.Context, userID, id string, u
 		&existing.SourceHost,
 		&existing.AIIntentTag,
 		&existing.AIReplyDraft,
+		&subCreatedAt,
 	)
+	existing.SubmissionCreatedAt = subCreatedAt
 	existing.Fields = map[string]string{}
 	if len(rawFields) > 0 {
 		_ = json.Unmarshal(rawFields, &existing.Fields)

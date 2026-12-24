@@ -123,3 +123,25 @@ func GeneratePublicKey() (string, error) {
 	}
 	return "ml_live_" + raw, nil
 }
+
+// APITokenPrefix is the leading segment of a personal API token shown in listings.
+const APITokenPrefix = "ml_tok_"
+
+// GenerateAPIToken returns a new personal API token (ml_tok_...), its SHA-256
+// hash for storage, and a short display prefix. The plaintext is shown to the
+// user only once at creation time.
+func GenerateAPIToken() (plain, hash, prefix string, err error) {
+	raw, err := GenerateRandomHex(32)
+	if err != nil {
+		return "", "", "", err
+	}
+	plain = APITokenPrefix + raw
+	sum := sha256.Sum256([]byte(plain))
+	hash = hex.EncodeToString(sum[:])
+	if len(raw) >= 8 {
+		prefix = APITokenPrefix + raw[:8]
+	} else {
+		prefix = APITokenPrefix
+	}
+	return plain, hash, prefix, nil
+}

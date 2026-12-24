@@ -42,6 +42,7 @@ type Application struct {
 	LeadHandler       *api.LeadHandler
 	SubmitHandler     *api.SubmitHandler
 	MCPHandler        *api.MCPHandler
+	APITokenHandler   *api.APITokenHandler
 	AuthMW            *middleware.AuthMiddleware
 	IPLimiter         *middleware.KeyedRateLimiter
 	KeyLimiter        *middleware.KeyedRateLimiter
@@ -105,6 +106,7 @@ func NewApplication(ctx context.Context, cfg Config, logger *slog.Logger) (*Appl
 	keyStore := store.NewPostgresKeyStore(db)
 	submissionStore := store.NewPostgresSubmissionStore(db)
 	leadStore := store.NewPostgresLeadStore(db)
+	apiTokenStore := store.NewPostgresAPITokenStore(db)
 
 	var mailProvider mailer.MailProvider
 	if cfg.ResendAPIKey != "" {
@@ -137,7 +139,8 @@ func NewApplication(ctx context.Context, cfg Config, logger *slog.Logger) (*Appl
 		LeadHandler:       api.NewLeadHandler(leadStore, logger),
 		SubmitHandler:     api.NewSubmitHandler(keyStore, submissionStore, leadStore, mailProvider, classifier, keyLimiter, logger),
 		MCPHandler:        api.NewMCPHandler(userStore, keyStore, submissionStore, leadStore, logger),
-		AuthMW:            middleware.NewAuthMiddleware(jwtSecret, userStore),
+		APITokenHandler:   api.NewAPITokenHandler(apiTokenStore, logger),
+		AuthMW:            middleware.NewAuthMiddleware(jwtSecret, userStore).WithAPITokens(apiTokenStore),
 		IPLimiter:         ipLimiter,
 		KeyLimiter:        keyLimiter,
 	}, nil

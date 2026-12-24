@@ -324,10 +324,16 @@ func (h *SubmitHandler) saveSubmissionBestEffort(
 			senderMessage = getFieldFold(fieldMap, "details")
 		}
 		subID := sub.ID
+		var submissionCreated *time.Time
+		if !sub.CreatedAt.IsZero() {
+			t := sub.CreatedAt
+			submissionCreated = &t
+		}
 		_ = h.leads.CreateLead(ctx, &store.Lead{
-			UserID:       keyRecord.UserID,
-			AccessKeyID:  keyRecord.ID,
-			SubmissionID: &subID,
+			UserID:              keyRecord.UserID,
+			AccessKeyID:         keyRecord.ID,
+			SubmissionID:        &subID,
+			SubmissionCreatedAt: submissionCreated,
 			Name:         senderName,
 			Email:        replyTo,
 			Subject:      subject,

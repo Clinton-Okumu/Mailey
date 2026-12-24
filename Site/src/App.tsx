@@ -1,122 +1,113 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
 import './App.css'
 
-function App() {
-  const [count, setCount] = useState(0)
+const APP_URL = (
+  import.meta.env.VITE_APP_URL || 'https://mailey.dev'
+).replace(/\/+$/, '')
 
+const FEATURES = [
+  {
+    title: 'Works with any stack',
+    body: 'Plain HTML, React, Next.js, Vue, Nuxt, Svelte, Astro, Hugo, Webflow — one POST endpoint, no SDK required.',
+  },
+  {
+    title: 'Spam protection built in',
+    body: 'Honeypot traps, domain locking, rate limits, and optional AI triage that tags intent and drafts replies.',
+  },
+  {
+    title: 'Inbox + Leads pipeline',
+    body: 'Every submission lands in your dashboard Inbox and can become a tracked lead with stages, notes, and follow-ups.',
+  },
+  {
+    title: 'AI-agent ready',
+    body: 'Copy a per-form AI prompt, or connect the hosted MCP server (/mcp) with scoped API tokens to manage forms, submissions, and leads.',
+  },
+]
+
+const SNIPPET = `<form action="https://api.example.com/submit" method="POST">
+  <input type="hidden" name="accessKey" value="ml_live_..." />
+  <input type="text" name="_gotcha" style="display:none" tabindex="-1" autocomplete="off" />
+  <input type="text" name="name" placeholder="Your name" required />
+  <input type="email" name="email" placeholder="you@example.com" required />
+  <textarea name="message" placeholder="Your message" required></textarea>
+  <button type="submit">Send</button>
+</form>`
+
+export default function App() {
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
+    <div className="site">
+      <header className="site-header">
+        <a className="brand" href="/">
+          <span className="brand-mark" aria-hidden="true">M</span>
+          Mailey
+        </a>
+        <nav className="site-nav" aria-label="Primary">
+          <a href="#features">Features</a>
+          <a href="#snippet">Snippet</a>
+          <a href="/llms.txt">llms.txt</a>
+          <a className="button button-primary" href={APP_URL}>
+            Open dashboard
+          </a>
+        </nav>
+      </header>
+
+      <main>
+        <section className="hero">
+          <p className="eyebrow">Form-to-email for static sites</p>
+          <h1>Your forms, straight to your inbox.</h1>
+          <p className="lede">
+            Mailey turns any HTML or JavaScript form into email delivery — no
+            backend, no SDK. Submissions are validated, spam-filtered, and
+            delivered with a clean notification, then stored in your Inbox and
+            Leads pipeline.
           </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+          <div className="hero-actions">
+            <a className="button button-primary" href={APP_URL}>
+              Get started
+            </a>
+            <a className="button button-secondary" href="#snippet">
+              See the snippet
+            </a>
+          </div>
+        </section>
 
-      <div className="ticks"></div>
+        <section id="features" className="section">
+          <h2>Everything after the submit button</h2>
+          <div className="grid">
+            {FEATURES.map((feature) => (
+              <article key={feature.title} className="card">
+                <h3>{feature.title}</h3>
+                <p>{feature.body}</p>
+              </article>
+            ))}
+          </div>
+        </section>
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+        <section id="snippet" className="section">
+          <h2>Drop-in snippet</h2>
+          <p className="section-lede">
+            Framework-specific examples (React, Next.js, Vue, Nuxt, Svelte,
+            Astro, fetch, cURL) live in the dashboard Documentation portal once
+            you create a form.
+          </p>
+          <pre className="code">{SNIPPET}</pre>
+          <div className="hero-actions">
+            <a className="button button-primary" href={APP_URL}>
+              Create a form
+            </a>
+            <a className="button button-secondary" href="/llms.txt">
+              Read llms.txt
+            </a>
+          </div>
+        </section>
+      </main>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+      <footer className="site-footer">
+        <span>Mailey — form-to-email, Inbox, Leads, and MCP for AI agents.</span>
+        <span>
+          <a href="/llms.txt">llms.txt</a> ·{' '}
+          <a href={APP_URL}>Dashboard</a>
+        </span>
+      </footer>
+    </div>
   )
 }
-
-export default App

@@ -63,7 +63,7 @@ function leadToSubmissionPreview(lead: Lead): Submission {
     ai_intent_tag: lead.ai_intent_tag ?? '',
     ai_reply_draft: lead.ai_reply_draft ?? '',
     source_host: lead.source_host ?? '',
-    created_at: lead.created_at,
+    created_at: lead.submission_created_at ?? lead.created_at,
   }
 }
 

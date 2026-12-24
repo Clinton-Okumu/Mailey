@@ -207,7 +207,7 @@ func (h *MCPHandler) processMessage(ctx context.Context, raw []byte) *mcpRespons
 					"title":   "Mailey",
 					"version": mcpServerVersion,
 				},
-				"instructions": "Mailey is a form-to-email backend. Use these tools to inspect and manage the authenticated user's forms, submissions (Inbox/Spam), and leads pipeline. Prefer read-only tools unless the user explicitly asks to create, update, or delete data; destructive tools permanently remove records.",
+				"instructions": "Mailey is a form-to-email backend. Use these tools to inspect and manage the authenticated user's forms, submissions (Inbox/Spam), and leads pipeline. Scopes: read tools work for any token; create/update tools require write or manage scope; delete/rotate tools require manage scope AND confirm_destructive=true. Prefer read-only tools unless the user explicitly asks to create, update, or delete data; destructive tools permanently remove records.",
 			},
 		}
 
@@ -218,7 +218,7 @@ func (h *MCPHandler) processMessage(ctx context.Context, raw []byte) *mcpRespons
 		return &mcpResponse{
 			JSONRPC: "2.0",
 			ID:      req.ID,
-			Result:  map[string]any{"tools": mcpTools()},
+			Result:  map[string]any{"tools": mcpToolsForScope(middleware.GetAPITokenScope(ctx))},
 		}
 
 	case "tools/call":
@@ -254,6 +254,21 @@ func (h *MCPHandler) callTool(ctx context.Context, userID, name string, rawArgs 
 	args := rawArgs
 	if len(args) == 0 || string(args) == "null" {
 		args = json.RawMessage("{}")
+	}
+
+	scope := middleware.GetAPITokenScope(ctx)
+	if required := mcpToolRequiredScope(name); required != "" && !store.ScopeAllows(scope, required) {
+		if _, known := mcpToolScopes[name]; known {
+			return mcpToolError(fmt.Sprintf("tool %q requires %q scope; current token scope is %q", name, required, scope))
+		}
+	}
+	if mcpIsDestructiveTool(name) {
+		var confirmArgs struct {
+			ConfirmDestructive bool `json:"confirm_destructive"`
+		}
+		if err := json.Unmarshal(args, &confirmArgs); err != nil || !confirmArgs.ConfirmDestructive {
+			return mcpToolError(fmt.Sprintf("tool %q is destructive and requires confirm_destructive=true. Re-call with explicit user approval.", name))
+		}
 	}
 
 	var (
@@ -793,6 +808,57 @@ func schemaObject(props map[string]any, required ...string) map[string]any {
 	return s
 }
 
+// mcpToolScopes maps each tool to the minimum API-token scope required to call it.
+var mcpToolScopes = map[string]string{
+	"get_account":                store.APITokenScopeRead,
+	"list_forms":                 store.APITokenScopeRead,
+	"get_form":                   store.APITokenScopeRead,
+	"list_submissions":           store.APITokenScopeRead,
+	"list_leads":                 store.APITokenScopeRead,
+	"list_untracked_submissions": store.APITokenScopeRead,
+	"create_form":                store.APITokenScopeWrite,
+	"update_form":                store.APITokenScopeWrite,
+	"update_submission":          store.APITokenScopeWrite,
+	"track_submission_as_lead":   store.APITokenScopeWrite,
+	"update_lead":                store.APITokenScopeWrite,
+	"rotate_form_key":            store.APITokenScopeManage,
+	"delete_form":                store.APITokenScopeManage,
+	"delete_submission":          store.APITokenScopeManage,
+	"delete_lead":                store.APITokenScopeManage,
+}
+
+var mcpDestructiveTools = map[string]struct{}{
+	"rotate_form_key":   {},
+	"delete_form":       {},
+	"delete_submission": {},
+	"delete_lead":       {},
+}
+
+func mcpToolRequiredScope(name string) string {
+	return mcpToolScopes[name]
+}
+
+func mcpIsDestructiveTool(name string) bool {
+	_, ok := mcpDestructiveTools[name]
+	return ok
+}
+
+func confirmSchema() map[string]any {
+	return schemaBool("Must be true to proceed. Destructive actions require explicit user approval.")
+}
+
+func mcpToolsForScope(scope string) []mcpTool {
+	all := mcpTools()
+	filtered := make([]mcpTool, 0, len(all))
+	for _, tool := range all {
+		required := mcpToolRequiredScope(tool.Name)
+		if required == "" || store.ScopeAllows(scope, required) {
+			filtered = append(filtered, tool)
+		}
+	}
+	return filtered
+}
+
 func mcpTools() []mcpTool {
 	return []mcpTool{
 		{
@@ -836,17 +902,19 @@ func mcpTools() []mcpTool {
 		},
 		{
 			Name:        "rotate_form_key",
-			Description: "Rotate a form's public access key. The old key immediately stops working; update embed snippets afterwards.",
+			Description: "Rotate a form's public access key (manage scope; requires confirm_destructive=true). The old key immediately stops working; update embed snippets afterwards.",
 			InputSchema: schemaObject(map[string]any{
-				"key_id": schemaString("Form key UUID."),
-			}, "key_id"),
+				"key_id":              schemaString("Form key UUID."),
+				"confirm_destructive": confirmSchema(),
+			}, "key_id", "confirm_destructive"),
 		},
 		{
 			Name:        "delete_form",
-			Description: "Permanently delete a form and its access key. Destructive: submissions/leads may reference a missing form.",
+			Description: "Permanently delete a form and its access key (manage scope; requires confirm_destructive=true). Destructive.",
 			InputSchema: schemaObject(map[string]any{
-				"key_id": schemaString("Form key UUID."),
-			}, "key_id"),
+				"key_id":              schemaString("Form key UUID."),
+				"confirm_destructive": confirmSchema(),
+			}, "key_id", "confirm_destructive"),
 		},
 		{
 			Name:        "list_submissions",
@@ -872,10 +940,11 @@ func mcpTools() []mcpTool {
 		},
 		{
 			Name:        "delete_submission",
-			Description: "Permanently delete a submission from Inbox/Spam. Destructive.",
+			Description: "Permanently delete a submission from Inbox/Spam (manage scope; requires confirm_destructive=true). Destructive.",
 			InputSchema: schemaObject(map[string]any{
-				"submission_id": schemaString("Submission UUID."),
-			}, "submission_id"),
+				"submission_id":       schemaString("Submission UUID."),
+				"confirm_destructive": confirmSchema(),
+			}, "submission_id", "confirm_destructive"),
 		},
 		{
 			Name:        "list_leads",
@@ -926,10 +995,11 @@ func mcpTools() []mcpTool {
 		},
 		{
 			Name:        "delete_lead",
-			Description: "Remove a lead from the pipeline. The original submission stays in Inbox. Destructive.",
+			Description: "Remove a lead from the pipeline (manage scope; requires confirm_destructive=true). The original submission stays in Inbox. Destructive.",
 			InputSchema: schemaObject(map[string]any{
-				"lead_id": schemaString("Lead UUID."),
-			}, "lead_id"),
+				"lead_id":             schemaString("Lead UUID."),
+				"confirm_destructive": confirmSchema(),
+			}, "lead_id", "confirm_destructive"),
 		},
 	}
 }

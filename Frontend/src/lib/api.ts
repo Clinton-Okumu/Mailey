@@ -100,8 +100,23 @@ export interface Lead {
   stage: LeadStage
   notes: string
   next_follow_up?: string
+  submission_created_at?: string
   created_at: string
   updated_at: string
+}
+
+export type APITokenScope = 'read' | 'write' | 'manage'
+
+export interface APIToken {
+  id: string
+  user_id: string
+  name: string
+  token_prefix: string
+  scope: APITokenScope
+  last_used_at?: string
+  expires_at?: string
+  revoked_at?: string
+  created_at: string
 }
 
 export interface LeadCounts {
@@ -387,6 +402,27 @@ export const api = {
 
   deleteLead: (id: string) =>
     request<{ success: true }>(`/api/v1/leads/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  listAPITokens: () =>
+    request<{ success: true; api_tokens: APIToken[] }>('/api/v1/api-tokens'),
+
+  createAPIToken: (payload: {
+    name: string
+    scope: APITokenScope
+    expires_in_days?: number
+  }) =>
+    request<{ success: true; api_token: APIToken; token: string; message: string }>(
+      '/api/v1/api-tokens',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    ),
+
+  revokeAPIToken: (id: string) =>
+    request<{ success: true }>(`/api/v1/api-tokens/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     }),
 }
