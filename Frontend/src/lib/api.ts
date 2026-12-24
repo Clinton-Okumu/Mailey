@@ -93,6 +93,10 @@ export interface Lead {
   email: string
   subject: string
   message: string
+  fields?: Record<string, string>
+  source_host?: string
+  ai_intent_tag?: string
+  ai_reply_draft?: string
   stage: LeadStage
   notes: string
   next_follow_up?: string
@@ -348,13 +352,19 @@ export const api = {
     )
   },
 
-  listUntrackedSubmissions: (keyId = 'all') => {
+  listUntrackedSubmissions: (keyId = 'all', limit = 20, offset = 0) => {
     const params = new URLSearchParams()
     if (keyId && keyId !== 'all') params.set('key_id', keyId)
-    const qs = params.toString()
-    return request<{ success: true; submissions: Submission[] }>(
-      `/api/v1/leads/untracked${qs ? `?${qs}` : ''}`,
-    )
+    params.set('limit', String(limit))
+    params.set('offset', String(offset))
+    return request<{
+      success: true
+      submissions: Submission[]
+      total: number
+      limit: number
+      offset: number
+      has_more: boolean
+    }>(`/api/v1/leads/untracked?${params.toString()}`)
   },
 
   trackSubmissionAsLead: (submissionId: string) =>

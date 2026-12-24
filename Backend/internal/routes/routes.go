@@ -65,5 +65,30 @@ func SetupRoutes(a *app.Application) http.Handler {
 	strictCORS := middleware.StrictCORS(a.Config.CORSAllowedOrigins)
 	mux.Handle("/api/v1/", strictCORS(apiMux))
 
+	// Hosted Streamable-HTTP MCP server for AI agents (authenticated via Bearer JWT).
+	// mcpCORS answers OPTIONS preflight before auth and allows MCP headers.
+	mux.Handle(
+		"/mcp",
+		mcpCORS(a.AuthMW.RequireAuth(http.HandlerFunc(a.MCPHandler.Handle))),
+	)
+
 	return mux
+}
+
+// mcpCORS allows remote MCP clients and browser-based inspectors to call /mcp with auth headers.
+func mcpCORS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+		w.Header().Set(
+			"Access-Control-Allow-Headers",
+			"Content-Type, Accept, Authorization, Mcp-Session-Id, MCP-Protocol-Version",
+		)
+		w.Header().Set("Access-Control-Expose-Headers", "Mcp-Session-Id")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }

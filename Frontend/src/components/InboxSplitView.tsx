@@ -1,5 +1,11 @@
 import { useState } from 'react'
 import type { AccessKey, Submission, SubmissionCounts } from '../lib/api'
+import {
+  buildSubmissionReplyHref,
+  formatFullTime,
+  formatShortTime,
+  orderedSubmissionFields,
+} from '../lib/submissions'
 import { LoadingSpinner } from './Spinner'
 
 export type SubmissionTab = 'inbox' | 'spam' | 'all'
@@ -22,38 +28,6 @@ interface InboxSplitViewProps {
   ) => void
   onDeleteSubmission: (id: string) => void
   onShowEndpointCard: () => void
-}
-
-function formatShortTime(iso: string): string {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return ''
-  const diffSec = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000))
-  if (diffSec < 60) return 'Just now'
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-}
-
-function formatFullTime(iso: string): string {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
-function buildMailtoHref(sub: Submission): string {
-  const params = new URLSearchParams()
-  params.set('subject', `Re: ${sub.subject || sub.form_label}`)
-  if (sub.ai_reply_draft) {
-    params.set('body', sub.ai_reply_draft)
-  }
-  const encoded = params.toString().replace(/\+/g, '%20')
-  return `mailto:${encodeURIComponent(sub.sender_email)}?${encoded}`
 }
 
 function exportSubmissionsCSV(submissions: Submission[]) {
@@ -418,7 +392,7 @@ export function InboxSplitView({
               <div className="flex flex-wrap items-center gap-2">
                 {selectedSub.sender_email && (
                   <a
-                    href={buildMailtoHref(selectedSub)}
+                    href={buildSubmissionReplyHref(selectedSub)}
                     className="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
                   >
                     Reply
@@ -462,21 +436,21 @@ export function InboxSplitView({
             {/* Submitted fields */}
             <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
               <dl className="divide-y divide-slate-100">
-                {Object.entries(selectedSub.fields)
-                  .sort(([a], [b]) => a.localeCompare(b))
-                  .map(([fieldKey, fieldValue]) => (
+                {orderedSubmissionFields(selectedSub.fields).map(
+                  (field) => (
                     <div
-                      key={fieldKey}
+                      key={field.key}
                       className="grid grid-cols-1 gap-1 py-3 first:pt-0 last:pb-0 sm:grid-cols-12 sm:gap-4"
                     >
                       <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500 sm:col-span-3">
-                        {fieldKey}
+                        {field.label}
                       </dt>
                       <dd className="whitespace-pre-wrap break-words text-sm text-slate-900 sm:col-span-9">
-                        {fieldValue || '—'}
+                        {field.value}
                       </dd>
                     </div>
-                  ))}
+                  ),
+                )}
               </dl>
             </div>
 
@@ -489,7 +463,7 @@ export function InboxSplitView({
                   </h4>
                   {selectedSub.sender_email && (
                     <a
-                      href={buildMailtoHref(selectedSub)}
+                      href={buildSubmissionReplyHref(selectedSub)}
                       className="text-xs font-semibold text-slate-900 underline decoration-slate-300 underline-offset-2 hover:decoration-slate-900"
                     >
                       Open draft in email client

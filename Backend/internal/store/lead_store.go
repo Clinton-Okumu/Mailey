@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -11,20 +12,24 @@ import (
 )
 
 type Lead struct {
-	ID           string     `json:"id"`
-	UserID       string     `json:"user_id"`
-	AccessKeyID  string     `json:"access_key_id"`
-	FormLabel    string     `json:"form_label"`
-	SubmissionID *string    `json:"submission_id,omitempty"`
-	Name         string     `json:"name"`
-	Email        string     `json:"email"`
-	Subject      string     `json:"subject"`
-	Message      string     `json:"message"`
-	Stage        string     `json:"stage"`
-	Notes        string     `json:"notes"`
-	NextFollowUp *time.Time `json:"next_follow_up,omitempty"`
-	CreatedAt    time.Time  `json:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at"`
+	ID           string            `json:"id"`
+	UserID       string            `json:"user_id"`
+	AccessKeyID  string            `json:"access_key_id"`
+	FormLabel    string            `json:"form_label"`
+	SubmissionID *string           `json:"submission_id,omitempty"`
+	Name         string            `json:"name"`
+	Email        string            `json:"email"`
+	Subject      string            `json:"subject"`
+	Message      string            `json:"message"`
+	Fields       map[string]string `json:"fields,omitempty"`
+	SourceHost   string            `json:"source_host,omitempty"`
+	AIIntentTag  string            `json:"ai_intent_tag,omitempty"`
+	AIReplyDraft string            `json:"ai_reply_draft,omitempty"`
+	Stage        string            `json:"stage"`
+	Notes        string            `json:"notes"`
+	NextFollowUp *time.Time        `json:"next_follow_up,omitempty"`
+	CreatedAt    time.Time         `json:"created_at"`
+	UpdatedAt    time.Time         `json:"updated_at"`
 }
 
 type LeadCounts struct {
@@ -49,7 +54,7 @@ type LeadStore interface {
 	CreateLeadFromSubmission(ctx context.Context, userID, submissionID string) (*Lead, error)
 	ListLeads(ctx context.Context, userID, stage, filter, emailQuery string) ([]*Lead, error)
 	CountLeads(ctx context.Context, userID string) (LeadCounts, error)
-	ListUntrackedSubmissions(ctx context.Context, userID, accessKeyID string, limit int) ([]*Submission, error)
+	ListUntrackedSubmissions(ctx context.Context, userID, accessKeyID string, limit, offset int) ([]*Submission, int, error)
 	UpdateLead(ctx context.Context, userID, id string, update LeadUpdate) (*Lead, error)
 	DeleteLead(ctx context.Context, userID, id string) error
 }
@@ -99,7 +104,8 @@ func (s *PostgresLeadStore) CreateLeadFromSubmission(ctx context.Context, userID
 	var sub Submission
 	var rawFields []byte
 	err := s.db.QueryRow(ctx, `
-		SELECT s.id, s.access_key_id, ak.label, s.user_id, s.subject, s.sender_email, s.fields
+		SELECT s.id, s.access_key_id, ak.label, s.user_id, s.subject, s.sender_email, s.fields,
+		       s.source_host, s.ai_intent_tag, s.ai_reply_draft
 		FROM submissions s
 		JOIN access_keys ak ON ak.id = s.access_key_id
 		WHERE s.id = $1 AND s.user_id = $2
@@ -111,6 +117,9 @@ func (s *PostgresLeadStore) CreateLeadFromSubmission(ctx context.Context, userID
 		&sub.Subject,
 		&sub.SenderEmail,
 		&rawFields,
+		&sub.SourceHost,
+		&sub.AIIntentTag,
+		&sub.AIReplyDraft,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
@@ -129,14 +138,18 @@ func (s *PostgresLeadStore) CreateLeadFromSubmission(ctx context.Context, userID
 		AccessKeyID:  sub.AccessKeyID,
 		FormLabel:    sub.FormLabel,
 		SubmissionID: &subID,
-		Name:         fields["name"],
+		Name:         firstFieldValue(fields, "name", "full_name", "fullName", "first_name"),
 		Email:        sub.SenderEmail,
 		Subject:      sub.Subject,
-		Message:      fields["message"],
+		Message:      firstFieldValue(fields, "message", "comments", "details"),
+		Fields:       fields,
+		SourceHost:   sub.SourceHost,
+		AIIntentTag:  sub.AIIntentTag,
+		AIReplyDraft: sub.AIReplyDraft,
 		Stage:        "new",
 	}
 	if lead.Email == "" {
-		lead.Email = fields["email"]
+		lead.Email = firstFieldValue(fields, "email", "replyTo")
 	}
 
 	query := `
@@ -176,9 +189,12 @@ func (s *PostgresLeadStore) ListLeads(ctx context.Context, userID, stage, filter
 	query := `
 		SELECT l.id, l.user_id, l.access_key_id, ak.label, l.submission_id,
 		       l.name, l.email, l.subject, l.message, l.stage, l.notes,
-		       l.next_follow_up, l.created_at, l.updated_at
+		       l.next_follow_up, l.created_at, l.updated_at,
+		       COALESCE(s.fields, '{}'::jsonb), COALESCE(s.source_host, ''),
+		       COALESCE(s.ai_intent_tag, ''), COALESCE(s.ai_reply_draft, '')
 		FROM leads l
 		JOIN access_keys ak ON ak.id = l.access_key_id
+		LEFT JOIN submissions s ON s.id = l.submission_id
 		WHERE l.user_id = $1
 		  AND ($2 = '' OR $2 = 'all' OR l.stage = $2)
 		  AND (
@@ -199,6 +215,7 @@ func (s *PostgresLeadStore) ListLeads(ctx context.Context, userID, stage, filter
 	leads := make([]*Lead, 0)
 	for rows.Next() {
 		var l Lead
+		var rawFields []byte
 		if err := rows.Scan(
 			&l.ID,
 			&l.UserID,
@@ -214,8 +231,16 @@ func (s *PostgresLeadStore) ListLeads(ctx context.Context, userID, stage, filter
 			&l.NextFollowUp,
 			&l.CreatedAt,
 			&l.UpdatedAt,
+			&rawFields,
+			&l.SourceHost,
+			&l.AIIntentTag,
+			&l.AIReplyDraft,
 		); err != nil {
 			return nil, err
+		}
+		l.Fields = map[string]string{}
+		if len(rawFields) > 0 {
+			_ = json.Unmarshal(rawFields, &l.Fields)
 		}
 		leads = append(leads, &l)
 	}
@@ -251,10 +276,27 @@ func (s *PostgresLeadStore) CountLeads(ctx context.Context, userID string) (Lead
 	return c, err
 }
 
-func (s *PostgresLeadStore) ListUntrackedSubmissions(ctx context.Context, userID, accessKeyID string, limit int) ([]*Submission, error) {
+func (s *PostgresLeadStore) ListUntrackedSubmissions(ctx context.Context, userID, accessKeyID string, limit, offset int) ([]*Submission, int, error) {
 	if limit <= 0 || limit > 50 {
 		limit = 20
 	}
+	if offset < 0 {
+		offset = 0
+	}
+
+	var total int
+	if err := s.db.QueryRow(ctx, `
+		SELECT COUNT(*)
+		FROM submissions s
+		LEFT JOIN leads l ON l.submission_id = s.id
+		WHERE s.user_id = $1
+		  AND s.is_spam = false
+		  AND l.id IS NULL
+		  AND ($2 = '' OR s.access_key_id::text = $2)
+	`, userID, accessKeyID).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
 	query := `
 		SELECT s.id, s.access_key_id, ak.label, s.user_id, s.subject, s.sender_email,
 		       s.fields, s.is_spam, s.is_read, s.ai_intent_tag, s.ai_reply_draft,
@@ -267,11 +309,11 @@ func (s *PostgresLeadStore) ListUntrackedSubmissions(ctx context.Context, userID
 		  AND l.id IS NULL
 		  AND ($2 = '' OR s.access_key_id::text = $2)
 		ORDER BY s.created_at DESC
-		LIMIT $3
+		LIMIT $3 OFFSET $4
 	`
-	rows, err := s.db.Query(ctx, query, userID, accessKeyID, limit)
+	rows, err := s.db.Query(ctx, query, userID, accessKeyID, limit, offset)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 
@@ -294,7 +336,7 @@ func (s *PostgresLeadStore) ListUntrackedSubmissions(ctx context.Context, userID
 			&sub.SourceHost,
 			&sub.CreatedAt,
 		); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		sub.Fields = map[string]string{}
 		if len(rawFields) > 0 {
@@ -302,17 +344,34 @@ func (s *PostgresLeadStore) ListUntrackedSubmissions(ctx context.Context, userID
 		}
 		list = append(list, &sub)
 	}
-	return list, rows.Err()
+	return list, total, rows.Err()
+}
+
+func firstFieldValue(fields map[string]string, names ...string) string {
+	for _, name := range names {
+		for k, v := range fields {
+			if strings.EqualFold(strings.TrimSpace(k), name) {
+				if trimmed := strings.TrimSpace(v); trimmed != "" {
+					return trimmed
+				}
+			}
+		}
+	}
+	return ""
 }
 
 func (s *PostgresLeadStore) UpdateLead(ctx context.Context, userID, id string, update LeadUpdate) (*Lead, error) {
 	var existing Lead
+	var rawFields []byte
 	err := s.db.QueryRow(ctx, `
 		SELECT l.id, l.user_id, l.access_key_id, ak.label, l.submission_id,
 		       l.name, l.email, l.subject, l.message, l.stage, l.notes,
-		       l.next_follow_up, l.created_at, l.updated_at
+		       l.next_follow_up, l.created_at, l.updated_at,
+		       COALESCE(s.fields, '{}'::jsonb), COALESCE(s.source_host, ''),
+		       COALESCE(s.ai_intent_tag, ''), COALESCE(s.ai_reply_draft, '')
 		FROM leads l
 		JOIN access_keys ak ON ak.id = l.access_key_id
+		LEFT JOIN submissions s ON s.id = l.submission_id
 		WHERE l.id = $1 AND l.user_id = $2
 	`, id, userID).Scan(
 		&existing.ID,
@@ -329,7 +388,15 @@ func (s *PostgresLeadStore) UpdateLead(ctx context.Context, userID, id string, u
 		&existing.NextFollowUp,
 		&existing.CreatedAt,
 		&existing.UpdatedAt,
+		&rawFields,
+		&existing.SourceHost,
+		&existing.AIIntentTag,
+		&existing.AIReplyDraft,
 	)
+	existing.Fields = map[string]string{}
+	if len(rawFields) > 0 {
+		_ = json.Unmarshal(rawFields, &existing.Fields)
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}

@@ -123,14 +123,13 @@ body {
 
 dialog::backdrop {
   background-color: rgb(15 23 42 / 0.5);
-  backdrop-filter: blur(2px);
 }
 
 /* Modal dialog entry/exit transitions (top-layer aware). */
 .ModalDialog {
   opacity: 0;
   transition-property: opacity, transform, display, overlay;
-  transition-duration: 0.2s;
+  transition-duration: 0.12s;
   transition-timing-function: ease-out;
   transition-behavior: allow-discrete;
 }
@@ -146,27 +145,27 @@ dialog::backdrop {
     transform: translateY(0) scale(1);
 
     @starting-style {
-      transform: translateY(8px) scale(0.98);
+      transform: translateY(4px) scale(0.99);
     }
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .ModalDialog {
-    transform: translateY(8px) scale(0.98);
+    transform: translateY(4px) scale(0.99);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ModalDialog {
-    transition-duration: 0.1s;
+    transition-duration: 0.06s;
   }
 }
 
 .ModalDialog::backdrop {
   background-color: rgb(15 23 42 / 0);
   transition-property: background-color, display, overlay;
-  transition-duration: 0.2s;
+  transition-duration: 0.12s;
   transition-timing-function: ease-out;
   transition-behavior: allow-discrete;
 }

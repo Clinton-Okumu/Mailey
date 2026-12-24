@@ -1,7 +1,12 @@
 import { useState } from 'react'
 import { API_BASE_URL, type AccessKey } from '../lib/api'
 import { buildFormAgentPrompt } from '../lib/agentPrompt'
-import { buildHtmlSnippet, buildReactSnippet } from '../lib/snippets'
+import {
+  buildSnippet,
+  getSnippetOption,
+  SNIPPET_OPTIONS,
+  type SnippetId,
+} from '../lib/snippets'
 import { CodeBlock } from './CodeBlock'
 
 interface EndpointReadyCardProps {
@@ -27,7 +32,7 @@ export function EndpointReadyCard({
   onDismiss,
 }: EndpointReadyCardProps) {
   const [revealed, setRevealed] = useState(false)
-  const [snippetTab, setSnippetTab] = useState<'html' | 'react'>('html')
+  const [snippetTab, setSnippetTab] = useState<SnippetId>('html')
   const [copiedField, setCopiedField] = useState<
     'url' | 'key' | 'snippet' | 'prompt' | null
   >(null)
@@ -39,10 +44,8 @@ export function EndpointReadyCard({
     label: accessKey.label,
   }
   const agentPrompt = buildFormAgentPrompt({ endpoint, accessKey })
-  const snippetText =
-    snippetTab === 'html'
-      ? buildHtmlSnippet(snippetInput)
-      : buildReactSnippet(snippetInput)
+  const snippetOption = getSnippetOption(snippetTab)
+  const snippetText = buildSnippet(snippetOption.id, snippetInput)
 
   const copyValue = async (
     value: string,
@@ -186,35 +189,28 @@ export function EndpointReadyCard({
       {/* Dark code snippet panel */}
       <div className="mt-4 overflow-hidden rounded-xl border border-slate-800 bg-slate-950 code-surface">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/90 px-4 py-2.5">
-          <div
-            role="group"
-            aria-label="Starter snippet format"
-            className="inline-flex items-center gap-1"
-          >
-            <button
-              type="button"
-              aria-pressed={snippetTab === 'html'}
-              onClick={() => setSnippetTab('html')}
-              className={`rounded-lg px-2.5 py-1 font-mono text-xs transition ${
-                snippetTab === 'html'
-                  ? 'bg-slate-800 text-white'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
+          <div className="min-w-0 flex-1 overflow-x-auto">
+            <div
+              role="group"
+              aria-label="Starter snippet format"
+              className="inline-flex items-center gap-1"
             >
-              contact-form.html
-            </button>
-            <button
-              type="button"
-              aria-pressed={snippetTab === 'react'}
-              onClick={() => setSnippetTab('react')}
-              className={`rounded-lg px-2.5 py-1 font-mono text-xs transition ${
-                snippetTab === 'react'
-                  ? 'bg-slate-800 text-white'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              ContactForm.tsx
-            </button>
+              {SNIPPET_OPTIONS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={snippetTab === item.id}
+                  onClick={() => setSnippetTab(item.id)}
+                  className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                    snippetTab === item.id
+                      ? 'bg-slate-800 text-white'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
           <button
             type="button"
@@ -224,10 +220,7 @@ export function EndpointReadyCard({
             {copiedField === 'snippet' ? 'Copied!' : 'Copy snippet'}
           </button>
         </div>
-        <CodeBlock
-          code={snippetText}
-          language={snippetTab === 'html' ? 'html' : 'tsx'}
-        />
+        <CodeBlock code={snippetText} language={snippetOption.language} />
       </div>
 
       {/* Action bar */}

@@ -49,6 +49,7 @@ export function buildFormAgentPrompt({
 
 ## Endpoint contract
 - The public access key is meant to be embedded in client-side code; it is not a secret. Do not add a server-side Mailey secret or an SDK.
+- This works in any frontend stack (plain HTML, React, Next.js, Vue, Nuxt, Svelte, Astro, or vanilla JavaScript) — adapt the example to the project's framework.
 - Accepts POST with Content-Type application/json, application/x-www-form-urlencoded, or multipart/form-data (max body 128 KB).
 - Required: accessKey=${accessKey.public_key} (hidden input for HTML forms, JSON field for fetch).
 - Required anti-spam honeypot: include name="_gotcha" with value "" (e.g. a visually hidden text input with style="display:none" tabindex="-1" autocomplete="off"). Never prefill it.

@@ -1,4 +1,14 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+} from 'react'
+
+// Runs before the browser paints so the native dialog is modal immediately on open.
+const useBeforePaint =
+  typeof window === 'undefined' ? useEffect : useLayoutEffect
 
 interface ModalDialogProps {
   open: boolean
@@ -20,7 +30,7 @@ export function ModalDialog({
   const dialogRef = useRef<HTMLDialogElement>(null)
   const titleId = useId()
 
-  useEffect(() => {
+  useBeforePaint(() => {
     const dialog = dialogRef.current
     if (!dialog) return
 
@@ -59,9 +69,10 @@ export function ModalDialog({
     <dialog
       ref={dialogRef}
       {...({ closedby: 'any' } as Record<string, string>)}
+      aria-modal="true"
       aria-labelledby={titleId}
       onClose={onClose}
-      className={`ModalDialog m-auto w-[calc(100%-2rem)] ${maxWidthClass} rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl`}
+      className={`ModalDialog m-auto max-h-[min(88dvh,calc(100dvh-2rem))] w-[calc(100%-2rem)] overflow-y-auto overscroll-contain ${maxWidthClass} rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl`}
     >
       <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-4">
         <div>

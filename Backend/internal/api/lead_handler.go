@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -66,7 +67,23 @@ func (h *LeadHandler) HandleListUntracked(w http.ResponseWriter, r *http.Request
 		keyID = ""
 	}
 
-	list, err := h.leads.ListUntrackedSubmissions(r.Context(), userID, keyID, 20)
+	limit := 20
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		if parsed, err := strconv.Atoi(raw); err == nil && parsed > 0 {
+			limit = parsed
+		}
+	}
+	if limit > 50 {
+		limit = 50
+	}
+	offset := 0
+	if raw := strings.TrimSpace(r.URL.Query().Get("offset")); raw != "" {
+		if parsed, err := strconv.Atoi(raw); err == nil && parsed > 0 {
+			offset = parsed
+		}
+	}
+
+	list, total, err := h.leads.ListUntrackedSubmissions(r.Context(), userID, keyID, limit, offset)
 	if err != nil {
 		h.logger.Error("list untracked submissions failed", "user_id", userID, "error", err)
 		utils.WriteJSONError(w, http.StatusInternalServerError, "failed to load untracked enquiries")
@@ -76,6 +93,10 @@ func (h *LeadHandler) HandleListUntracked(w http.ResponseWriter, r *http.Request
 	_ = utils.WriteJSON(w, http.StatusOK, utils.Envelope{
 		"success":     true,
 		"submissions": list,
+		"total":       total,
+		"limit":       limit,
+		"offset":      offset,
+		"has_more":    offset+len(list) < total,
 	})
 }
 

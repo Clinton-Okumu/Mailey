@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { API_BASE_URL, type AccessKey } from '../lib/api'
 import {
-  buildFetchSnippet,
-  buildHtmlSnippet,
-  buildReactSnippet,
+  buildSnippet,
+  getSnippetOption,
+  SNIPPET_OPTIONS,
+  type SnippetId,
 } from '../lib/snippets'
 import { CodeBlock, type CodeLanguage } from './CodeBlock'
 import { ModalDialog } from './ModalDialog'
@@ -13,7 +14,7 @@ interface SnippetModalProps {
   onClose: () => void
 }
 
-type SnippetTab = 'html' | 'react' | 'fetch'
+type SnippetTab = SnippetId
 
 export function SnippetModal({ accessKey, onClose }: SnippetModalProps) {
   const [tab, setTab] = useState<SnippetTab>('html')
@@ -26,15 +27,9 @@ export function SnippetModal({ accessKey, onClose }: SnippetModalProps) {
     label: accessKey?.label ?? 'Contact',
   }
 
-  const activeCode =
-    tab === 'html'
-      ? buildHtmlSnippet(snippetInput)
-      : tab === 'react'
-        ? buildReactSnippet(snippetInput)
-        : buildFetchSnippet(snippetInput)
-
-  const codeLanguage: CodeLanguage =
-    tab === 'html' ? 'html' : tab === 'react' ? 'tsx' : 'js'
+  const activeOption = getSnippetOption(tab)
+  const activeCode = buildSnippet(activeOption.id, snippetInput)
+  const codeLanguage: CodeLanguage = activeOption.language
 
   const handleCopy = async () => {
     try {
@@ -52,28 +47,22 @@ export function SnippetModal({ accessKey, onClose }: SnippetModalProps) {
       onClose={onClose}
       maxWidthClass="max-w-2xl"
       title={accessKey ? `Integrate "${accessKey.label}"` : 'Integration Snippet'}
-      description="Drop this into any static site or React app. No SDK or backend required."
+      description="Drop this into any site — HTML, React, Next.js, Vue, Nuxt, Svelte, Astro, or plain JavaScript. Works with Bootstrap, Tailwind, Hugo, Gatsby, Webflow, and more."
     >
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div
             role="group"
             aria-label="Snippet language"
-            className="inline-flex rounded-xl bg-slate-100 p-1"
+            className="inline-flex flex-wrap rounded-xl bg-slate-100 p-1"
           >
-            {(
-              [
-                { id: 'html', label: 'HTML Form' },
-                { id: 'react', label: 'React' },
-                { id: 'fetch', label: 'JavaScript fetch()' },
-              ] as const
-            ).map((item) => (
+            {SNIPPET_OPTIONS.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 aria-pressed={tab === item.id}
                 onClick={() => setTab(item.id)}
-                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   tab === item.id
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'

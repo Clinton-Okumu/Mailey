@@ -116,15 +116,41 @@ export function AgentAccessView({ keys, onViewPlans }: AgentAccessViewProps) {
             </div>
           </div>
 
-          {/* OAuth / MCP provider note */}
+          {/* Hosted MCP server */}
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
             <h4 className="text-sm font-bold text-slate-900">
-              OAuth &amp; MCP workspace connections
+              Hosted MCP server
             </h4>
             <p className="mt-1 text-xs leading-relaxed text-slate-500">
-              Direct OAuth sign-in for ChatGPT, Claude, and compatible MCP
-              agents is planned for Pro and Agency workspaces. Existing
-              connections remain revocable below at any time.
+              Connect Claude Code, Cursor, Claude Desktop, or any MCP client to
+              manage your forms, submissions, and leads directly through your
+              Mailey account.
+            </p>
+            <div className="mt-3 overflow-hidden rounded-xl border border-slate-800 bg-slate-950 code-surface">
+              <CodeBlock
+                code={`POST ${endpoint.replace(/\/submit$/, '/mcp')}
+Authorization: Bearer <session token>
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+# Get a 7-day session token:
+curl -X POST ${API_BASE_URL}/api/v1/auth/login \\
+  -H "Content-Type: application/json" \\
+  -d '{"email":"you@example.com","password":"your-password"}'`}
+                language="bash"
+                className="p-4"
+              />
+            </div>
+            <p className="mt-3 text-xs text-slate-500">
+              Tools include <code className="font-mono">list_forms</code>,{' '}
+              <code className="font-mono">create_form</code>,{' '}
+              <code className="font-mono">list_submissions</code>,{' '}
+              <code className="font-mono">list_leads</code>, and{' '}
+              <code className="font-mono">update_lead</code>. See{' '}
+              <strong className="font-semibold text-slate-700">
+                Docs → MCP Server
+              </strong>{' '}
+              for client setup snippets.
             </p>
             <button
               type="button"

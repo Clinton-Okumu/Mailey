@@ -2,10 +2,10 @@ import { useState, type FormEvent } from 'react'
 import { API_BASE_URL, api, ApiError, type AccessKey } from '../lib/api'
 import { buildFormAgentPrompt } from '../lib/agentPrompt'
 import {
-  buildCurlSnippet,
-  buildFetchSnippet,
-  buildHtmlSnippet,
-  buildReactSnippet,
+  buildSnippet,
+  getSnippetOption,
+  SNIPPET_OPTIONS,
+  type SnippetId,
 } from '../lib/snippets'
 import { CodeBlock, type CodeLanguage } from './CodeBlock'
 import { ModalDialog } from './ModalDialog'
@@ -21,7 +21,7 @@ interface FormDetailViewProps {
 }
 
 type DetailTab = 'setup' | 'settings'
-type SnippetLang = 'html' | 'react' | 'fetch' | 'curl'
+type SnippetLang = SnippetId
 
 function parseDomains(raw: string): string[] {
   return raw
@@ -86,23 +86,9 @@ export function FormDetailView({
   }
   const agentPrompt = buildFormAgentPrompt({ endpoint, accessKey })
 
-  const activeSnippet =
-    lang === 'html'
-      ? buildHtmlSnippet(snippetInput)
-      : lang === 'react'
-        ? buildReactSnippet(snippetInput)
-        : lang === 'fetch'
-          ? buildFetchSnippet(snippetInput)
-          : buildCurlSnippet(snippetInput)
-
-  const codeLanguage: CodeLanguage =
-    lang === 'html'
-      ? 'html'
-      : lang === 'react'
-        ? 'tsx'
-        : lang === 'fetch'
-          ? 'js'
-          : 'bash'
+  const snippetOption = getSnippetOption(lang)
+  const activeSnippet = buildSnippet(snippetOption.id, snippetInput)
+  const codeLanguage: CodeLanguage = snippetOption.language
 
   const copyText = async (
     value: string,
@@ -388,16 +374,9 @@ export function FormDetailView({
               <div
                 role="group"
                 aria-label="Snippet language"
-                className="inline-flex items-center gap-1"
+                className="flex flex-wrap items-center gap-1"
               >
-                {(
-                  [
-                    { id: 'html', label: 'HTML Form' },
-                    { id: 'react', label: 'React' },
-                    { id: 'fetch', label: 'JavaScript fetch()' },
-                    { id: 'curl', label: 'cURL' },
-                  ] as const
-                ).map((item) => (
+                {SNIPPET_OPTIONS.map((item) => (
                   <button
                     key={item.id}
                     type="button"

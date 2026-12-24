@@ -41,6 +41,7 @@ type Application struct {
 	SubmissionHandler *api.SubmissionHandler
 	LeadHandler       *api.LeadHandler
 	SubmitHandler     *api.SubmitHandler
+	MCPHandler        *api.MCPHandler
 	AuthMW            *middleware.AuthMiddleware
 	IPLimiter         *middleware.KeyedRateLimiter
 	KeyLimiter        *middleware.KeyedRateLimiter
@@ -127,17 +128,18 @@ func NewApplication(ctx context.Context, cfg Config, logger *slog.Logger) (*Appl
 	secureCookie := cfg.Env == "production" || strings.HasPrefix(cfg.APIURL, "https://")
 
 	return &Application{
-		Config:        cfg,
-		Logger:        logger,
-		DB:            db,
+		Config:            cfg,
+		Logger:            logger,
+		DB:                db,
 		AuthHandler:       api.NewAuthHandler(userStore, keyStore, submissionStore, leadStore, mailProvider, jwtSecret, cfg.APIURL, cfg.AppURL, secureCookie, logger),
 		KeyHandler:        api.NewKeyHandler(keyStore, userStore, submissionStore, leadStore, mailProvider, classifier, logger),
 		SubmissionHandler: api.NewSubmissionHandler(submissionStore, logger),
 		LeadHandler:       api.NewLeadHandler(leadStore, logger),
 		SubmitHandler:     api.NewSubmitHandler(keyStore, submissionStore, leadStore, mailProvider, classifier, keyLimiter, logger),
-		AuthMW:        middleware.NewAuthMiddleware(jwtSecret, userStore),
-		IPLimiter:     ipLimiter,
-		KeyLimiter:    keyLimiter,
+		MCPHandler:        api.NewMCPHandler(userStore, keyStore, submissionStore, leadStore, logger),
+		AuthMW:            middleware.NewAuthMiddleware(jwtSecret, userStore),
+		IPLimiter:         ipLimiter,
+		KeyLimiter:        keyLimiter,
 	}, nil
 }
 
