@@ -17,7 +17,7 @@ export function FinalCta() {
             Mailey grows.
           </p>
           <div className="final-actions">
-            <ButtonLink href={APP_URL}>See Plans &amp; Pricing</ButtonLink>
+            <ButtonLink href="/pricing">See Plans &amp; Pricing</ButtonLink>
             <ButtonLink href={APP_URL}>Create your Form</ButtonLink>
           </div>
           <p className="final-fineprint">

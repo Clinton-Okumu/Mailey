@@ -220,7 +220,7 @@ func (h *SubmitHandler) HandleSubmit(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	reference := generateSubmissionReference()
+	reference := generateSubmissionReference(keyRecord.Label)
 	subject = withSubmissionReference(subject, reference)
 
 	htmlBody, textBody, err := mailer.RenderSubmissionEmail(mailer.SubmissionTemplateData{
@@ -578,15 +578,56 @@ func extractRequestHost(r *http.Request) string {
 
 // generateSubmissionReference returns a short unique-ish code included in the
 // subject (breaks email threading) and body (Reference block) of each notification.
-func generateSubmissionReference() string {
+// Its prefix is derived from the form label, e.g. "Contact form" -> "CF-1A2B3C4D".
+func generateSubmissionReference(formLabel string) string {
+	prefix := referencePrefixForForm(formLabel)
 	var b [4]byte
 	if _, err := rand.Read(b[:]); err != nil {
-		return fmt.Sprintf("MJ-%08X", uint32(time.Now().UnixNano()))
+		return fmt.Sprintf("%s-%08X", prefix, uint32(time.Now().UnixNano()))
 	}
-	return "MJ-" + strings.ToUpper(hex.EncodeToString(b[:]))
+	return prefix + "-" + strings.ToUpper(hex.EncodeToString(b[:]))
 }
 
-// withSubmissionReference appends " · #MJ-XXXXXXXX" while keeping the subject <= 200 runes.
+// referencePrefixForForm builds a short uppercase prefix from the form name:
+// multi-word names use word initials ("Contact form" -> "CF"), single words use
+// up to their first three letters ("Support" -> "SUP"), and blank names fall
+// back to "MJ" (Mailey).
+func referencePrefixForForm(formLabel string) string {
+	words := strings.FieldsFunc(formLabel, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+	if len(words) == 0 {
+		return "MJ"
+	}
+
+	var initials []rune
+	if len(words) == 1 {
+		for _, r := range strings.ToUpper(words[0]) {
+			initials = append(initials, r)
+			if len(initials) == 3 {
+				break
+			}
+		}
+	} else {
+		for _, word := range words {
+			upper := strings.ToUpper(word)
+			for _, r := range upper {
+				initials = append(initials, r)
+				break
+			}
+			if len(initials) == 4 {
+				break
+			}
+		}
+	}
+
+	if len(initials) == 0 {
+		return "MJ"
+	}
+	return string(initials)
+}
+
+// withSubmissionReference appends " · #<PREFIX>-XXXXXXXX" while keeping the subject <= 200 runes.
 func withSubmissionReference(subject, reference string) string {
 	subject = sanitizeSingleLine(strings.TrimSpace(subject))
 	suffix := " · #" + reference

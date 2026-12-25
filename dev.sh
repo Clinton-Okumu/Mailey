@@ -22,6 +22,7 @@ fi
 WATCHER_PID=""
 EVENT_PIPE=""
 FRONTEND_PID=""
+SITE_PID=""
 BACKEND_PID=""
 BACKEND_STARTED=0
 
@@ -35,6 +36,10 @@ cleanup() {
   if [[ -n "$FRONTEND_PID" ]] && kill -0 "$FRONTEND_PID" 2>/dev/null; then
     pkill -TERM -P "$FRONTEND_PID" 2>/dev/null || true
     kill -TERM "$FRONTEND_PID" 2>/dev/null || true
+  fi
+  if [[ -n "$SITE_PID" ]] && kill -0 "$SITE_PID" 2>/dev/null; then
+    pkill -TERM -P "$SITE_PID" 2>/dev/null || true
+    kill -TERM "$SITE_PID" 2>/dev/null || true
   fi
   if [[ -n "$BACKEND_PID" ]] && kill -0 "$BACKEND_PID" 2>/dev/null; then
     pkill -TERM -P "$BACKEND_PID" 2>/dev/null || true
@@ -117,10 +122,15 @@ else
   echo "[backend]  inotifywait not found — backend hot reload disabled (install inotify-tools)."
 fi
 
-echo "Starting Mailey Backend (http://localhost:${PORT:-8080}) and Frontend (http://localhost:5173)..."
+SITE_PORT="${SITE_PORT:-5174}"
+
+echo "Starting Mailey Backend (http://localhost:${PORT:-8080}), Frontend (http://localhost:5173), and Site (http://localhost:${SITE_PORT})..."
 
 (cd "$ROOT_DIR/Frontend" && exec ./node_modules/.bin/vite) > >(awk '{print "[frontend] " $0; fflush()}') 2>&1 &
 FRONTEND_PID=$!
+
+(cd "$ROOT_DIR/Site" && exec ./node_modules/.bin/vite --port "$SITE_PORT") > >(awk '{print "[site]     " $0; fflush()}') 2>&1 &
+SITE_PID=$!
 
 if [[ "$INITIAL_BUILD_OK" -eq 1 ]]; then
   start_backend
@@ -156,6 +166,11 @@ while true; do
 
   if ! kill -0 "$FRONTEND_PID" 2>/dev/null; then
     echo "[frontend] exited; stopping dev servers."
+    exit 0
+  fi
+
+  if ! kill -0 "$SITE_PID" 2>/dev/null; then
+    echo "[site] exited; stopping dev servers."
     exit 0
   fi
 done

@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, ApiError, type User } from '../lib/api'
 import { useUserInvalidSync } from '../lib/useUserInvalidSync'
 import { MaileyLogo } from './MaileyLogo'
@@ -14,7 +14,60 @@ interface AuthViewProps {
   ) => void
 }
 
+const SHOULD_AUTOFOCUS_EMAIL =
+  typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches
+
 type AuthMode = 'login' | 'register'
+
+function authModeFromLocation(): AuthMode {
+  const mode = new URLSearchParams(window.location.search).get('mode')
+  return mode === 'register' || mode === 'signup' ? 'register' : 'login'
+}
+
+function authModeUrl(mode: AuthMode): string {
+  const url = new URL(window.location.href)
+  if (mode === 'register') url.searchParams.set('mode', 'register')
+  else url.searchParams.delete('mode')
+  return `${url.pathname}${url.search}${url.hash}`
+}
+
+function EyeIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="h-4 w-4"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  )
+}
+
+function EyeOffIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="h-4 w-4"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M10.73 5.08a10.74 10.74 0 0 1 11.21 6.57 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-1.45 2.49" />
+      <path d="M14.08 14.16a3 3 0 0 1-4.24-4.24" />
+      <path d="M17.48 17.5a10.75 10.75 0 0 1-15.42-5.15 1 1 0 0 1 0-.7 10.75 10.75 0 0 1 4.45-5.14" />
+      <path d="m2 2 20 20" />
+    </svg>
+  )
+}
 
 const valueProps = [
   {
@@ -117,7 +170,7 @@ export function AuthView({
   initialError,
   onAuthenticated,
 }: AuthViewProps) {
-  const [mode, setMode] = useState<AuthMode>('login')
+  const [mode, setMode] = useState<AuthMode>(authModeFromLocation)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [referralSource, setReferralSource] = useState('')
@@ -127,11 +180,32 @@ export function AuthView({
   const [error, setError] = useState<string | null>(initialError ?? null)
   const formRef = useRef<HTMLFormElement>(null)
   useUserInvalidSync(formRef)
+  const isRegister = mode === 'register'
+
+  useEffect(() => {
+    const onPopState = () => setMode(authModeFromLocation())
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
+
+  useEffect(() => {
+    document.title = isRegister
+      ? 'Create account — Mailey'
+      : 'Sign in — Mailey'
+  }, [isRegister])
 
   const switchMode = (next: AuthMode) => {
+    if (next === mode || submitting) return
     setMode(next)
+    setPassword('')
+    setShowPassword(false)
     setError(null)
     setNotice(null)
+    try {
+      window.history.pushState({}, '', authModeUrl(next))
+    } catch {
+      // Ignore history failures; mode still switches for this page.
+    }
   }
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -164,8 +238,6 @@ export function AuthView({
       setSubmitting(false)
     }
   }
-
-  const isRegister = mode === 'register'
 
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 pt-16 pb-10 sm:px-6">
@@ -203,9 +275,10 @@ export function AuthView({
             >
               <button
                 type="button"
+                disabled={submitting}
                 aria-pressed={!isRegister}
                 onClick={() => switchMode('login')}
-                className={`rounded-lg py-2 text-sm font-semibold transition ${
+                className={`rounded-lg py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
                   !isRegister
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-500 hover:text-slate-800'
@@ -215,9 +288,10 @@ export function AuthView({
               </button>
               <button
                 type="button"
+                disabled={submitting}
                 aria-pressed={isRegister}
                 onClick={() => switchMode('register')}
-                className={`rounded-lg py-2 text-sm font-semibold transition ${
+                className={`rounded-lg py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
                   isRegister
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-500 hover:text-slate-800'
@@ -284,7 +358,9 @@ export function AuthView({
                   id="email-hint"
                   className="mt-0.5 block text-xs text-slate-500"
                 >
-                  We&apos;ll send your verification link here.
+                  {isRegister
+                    ? "We'll send your verification link here."
+                    : 'Use the email address tied to your account.'}
                 </span>
                 <div className="relative mt-1.5">
                   <svg
@@ -305,6 +381,7 @@ export function AuthView({
                     name="email"
                     type="email"
                     autoComplete="username"
+                    autoFocus={SHOULD_AUTOFOCUS_EMAIL}
                     spellCheck={false}
                     enterKeyHint="next"
                     required
@@ -328,19 +405,12 @@ export function AuthView({
               </div>
 
               <div className="mailey-field">
-                <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor={isRegister ? 'new-password' : 'current-password'}
-                    className="block text-sm font-medium text-slate-800"
-                  >
-                    Password
-                  </label>
-                  {isRegister && (
-                    <span className="text-xs text-slate-400">
-                      8+ characters
-                    </span>
-                  )}
-                </div>
+                <label
+                  htmlFor={isRegister ? 'new-password' : 'current-password'}
+                  className="block text-sm font-medium text-slate-800"
+                >
+                  Password
+                </label>
                 {isRegister && (
                   <span
                     id="password-rules"
@@ -383,16 +453,17 @@ export function AuthView({
                         ? 'At least 8 characters'
                         : 'Enter your password'
                     }
-                    className="mailey-input block w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-16 pl-10 text-sm text-slate-900 shadow-2xs transition focus:border-slate-900"
+                    className="mailey-input block w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-11 pl-10 text-sm text-slate-900 shadow-2xs transition focus:border-slate-900"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
                     aria-pressed={showPassword}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute top-1/2 right-2 -translate-y-1/2 rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+                    title={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
                   >
-                    {showPassword ? 'Hide' : 'Show'}
+                    {showPassword ? <EyeOffIcon /> : <EyeIcon />}
                   </button>
                 </div>
                 <p
@@ -419,20 +490,34 @@ export function AuthView({
                       (optional)
                     </span>
                   </label>
-                  <select
-                    id="referral-source"
-                    name="referral_source"
-                    value={referralSource}
-                    onChange={(e) => setReferralSource(e.target.value)}
-                    className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-2xs transition focus:border-slate-900"
-                  >
-                    <option value="">Select an option</option>
-                    {referralOptions.map((option) => (
-                      <option key={option} value={option}>
-                        {option}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="relative mt-1.5">
+                    <select
+                      id="referral-source"
+                      name="referral_source"
+                      value={referralSource}
+                      onChange={(e) => setReferralSource(e.target.value)}
+                      className="block w-full appearance-none rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 pr-10 text-sm text-slate-900 shadow-2xs transition focus:border-slate-900"
+                    >
+                      <option value="">Select an option</option>
+                      {referralOptions.map((option) => (
+                        <option key={option} value={option}>
+                          {option}
+                        </option>
+                      ))}
+                    </select>
+                    <svg
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.75"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </div>
                 </div>
               )}
 
@@ -442,6 +527,29 @@ export function AuthView({
                 aria-busy={submitting}
                 className="group flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-slate-900/15 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
               >
+                {submitting && (
+                  <svg
+                    aria-hidden="true"
+                    className="h-4 w-4 motion-safe:animate-spin"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                  >
+                    <circle
+                      cx="12"
+                      cy="12"
+                      r="9"
+                      stroke="currentColor"
+                      strokeOpacity="0.25"
+                      strokeWidth="2.5"
+                    />
+                    <path
+                      d="M21 12a9 9 0 0 0-9-9"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                )}
                 {submitting
                   ? isRegister
                     ? 'Creating your account...'
@@ -493,7 +601,7 @@ export function AuthView({
           </div>
 
           {/* Right-hand value-prop panel (stacks below form on mobile) */}
-          <aside className="code-surface relative flex flex-col justify-between overflow-hidden border-t border-slate-800 bg-slate-950 p-7 text-slate-100 sm:p-9 lg:col-span-5 lg:border-t-0 lg:border-l">
+          <aside className="auth-brand-panel relative flex flex-col justify-between overflow-hidden border-t p-7 text-slate-100 sm:p-9 lg:col-span-5 lg:border-t-0 lg:border-l">
             <div className="relative">
               <h2 className="text-2xl leading-tight font-bold tracking-tight text-white sm:text-3xl">
                 Less plumbing.
@@ -508,7 +616,7 @@ export function AuthView({
               <ul className="mt-8 space-y-5">
                 {valueProps.map((item) => (
                   <li key={item.title} className="flex items-start gap-3.5">
-                    <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-sky-300">
+                    <div className="auth-value-icon mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">
                       {item.icon}
                     </div>
                     <div>
@@ -524,17 +632,20 @@ export function AuthView({
               </ul>
             </div>
 
-            <div className="relative mt-9 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-white/10 pt-5 text-[11px] font-medium text-slate-300">
-              <span>2-minute setup</span>
-              <span aria-hidden="true" className="text-slate-500">
-                ·
-              </span>
-              <span>250 free submissions / month</span>
-              <span aria-hidden="true" className="text-slate-500">
-                ·
-              </span>
-              <span>No credit card</span>
-            </div>
+            <ul className="relative mt-9 flex flex-wrap gap-2 border-t border-white/10 pt-5 text-[11px] font-medium text-slate-300">
+              {[
+                '2-minute setup',
+                '250 free submissions / month',
+                'No credit card',
+              ].map((item) => (
+                <li
+                  key={item}
+                  className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 whitespace-nowrap"
+                >
+                  {item}
+                </li>
+              ))}
+            </ul>
           </aside>
         </div>
       </div>

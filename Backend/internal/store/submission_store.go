@@ -39,7 +39,7 @@ type SubmissionUpdate struct {
 
 type SubmissionStore interface {
 	CreateSubmission(ctx context.Context, sub *Submission) error
-	ListSubmissions(ctx context.Context, userID, status, accessKeyID string, limit int) ([]*Submission, error)
+	ListSubmissions(ctx context.Context, userID, status, accessKeyID string, limit, offset int) ([]*Submission, error)
 	CountSubmissions(ctx context.Context, userID, accessKeyID string) (SubmissionCounts, error)
 	UpdateSubmission(ctx context.Context, userID, id string, update SubmissionUpdate) (*Submission, error)
 	DeleteSubmission(ctx context.Context, userID, id string) error
@@ -89,10 +89,13 @@ func (s *PostgresSubmissionStore) CreateSubmission(ctx context.Context, sub *Sub
 func (s *PostgresSubmissionStore) ListSubmissions(
 	ctx context.Context,
 	userID, status, accessKeyID string,
-	limit int,
+	limit, offset int,
 ) ([]*Submission, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 100
+	}
+	if offset < 0 {
+		offset = 0
 	}
 
 	query := `
@@ -108,11 +111,11 @@ func (s *PostgresSubmissionStore) ListSubmissions(
 		      ($3 = 'spam'  AND s.is_spam = true)  OR
 		      ($3 = 'all')
 		  )
-		ORDER BY s.created_at DESC
-		LIMIT $4
+		ORDER BY s.created_at DESC, s.id DESC
+		LIMIT $4 OFFSET $5
 	`
 
-	rows, err := s.db.Query(ctx, query, userID, accessKeyID, status, limit)
+	rows, err := s.db.Query(ctx, query, userID, accessKeyID, status, limit, offset)
 	if err != nil {
 		return nil, err
 	}

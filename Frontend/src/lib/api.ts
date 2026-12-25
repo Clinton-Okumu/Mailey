@@ -81,6 +81,16 @@ export interface SubmissionCounts {
   all: number
 }
 
+export interface SubmissionListResult {
+  success: true
+  submissions: Submission[]
+  counts: SubmissionCounts
+  total: number
+  limit: number
+  offset: number
+  has_more: boolean
+}
+
 export type LeadStage = 'new' | 'contacted' | 'qualified' | 'won' | 'lost'
 
 export interface Lead {
@@ -324,14 +334,16 @@ export const api = {
   listSubmissions: (
     status: 'inbox' | 'spam' | 'all' = 'inbox',
     keyId = 'all',
+    limit = 20,
+    offset = 0,
   ) => {
-    const params = new URLSearchParams({ status })
+    const params = new URLSearchParams({
+      status,
+      limit: String(limit),
+      offset: String(offset),
+    })
     if (keyId && keyId !== 'all') params.set('key_id', keyId)
-    return request<{
-      success: true
-      submissions: Submission[]
-      counts: SubmissionCounts
-    }>(`/api/v1/submissions?${params.toString()}`)
+    return request<SubmissionListResult>(`/api/v1/submissions?${params.toString()}`)
   },
 
   updateSubmission: (

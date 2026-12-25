@@ -7,6 +7,7 @@ import {
   orderedSubmissionFields,
 } from '../lib/submissions'
 import { LoadingSpinner } from './Spinner'
+import { Pagination } from './Pagination'
 
 export type SubmissionTab = 'inbox' | 'spam' | 'all'
 
@@ -14,6 +15,9 @@ interface InboxSplitViewProps {
   keys: AccessKey[]
   submissions: Submission[]
   counts: SubmissionCounts
+  totalSubmissions: number
+  currentPage: number
+  pageSize: number
   activeTab: SubmissionTab
   selectedFormFilter: string
   loading: boolean
@@ -21,6 +25,7 @@ interface InboxSplitViewProps {
   endpointCardDismissed: boolean
   onChangeTab: (tab: SubmissionTab) => void
   onChangeFormFilter: (keyId: string) => void
+  onPageChange: (page: number) => void
   onRefresh: () => void
   onUpdateSubmission: (
     id: string,
@@ -56,6 +61,9 @@ export function InboxSplitView({
   keys,
   submissions,
   counts,
+  totalSubmissions,
+  currentPage,
+  pageSize,
   activeTab,
   selectedFormFilter,
   loading,
@@ -63,6 +71,7 @@ export function InboxSplitView({
   endpointCardDismissed,
   onChangeTab,
   onChangeFormFilter,
+  onPageChange,
   onRefresh,
   onUpdateSubmission,
   onDeleteSubmission,
@@ -73,11 +82,35 @@ export function InboxSplitView({
   const selectedSub =
     submissions.find((s) => s.id === selectedId) ?? null
 
+  const safePageSize = Math.max(1, pageSize)
+  const pageCount = Math.max(1, Math.ceil(totalSubmissions / safePageSize))
+  const rangeStart =
+    totalSubmissions === 0 ? 0 : (currentPage - 1) * safePageSize + 1
+  const rangeEnd = Math.min(
+    totalSubmissions,
+    (currentPage - 1) * safePageSize + submissions.length,
+  )
+
   const handleSelectSubmission = (sub: Submission) => {
     setSelectedId(sub.id)
     if (!sub.is_read) {
       onUpdateSubmission(sub.id, { is_read: true })
     }
+  }
+
+  const handleTabChange = (tab: SubmissionTab) => {
+    setSelectedId(null)
+    onChangeTab(tab)
+  }
+
+  const handleFormFilterChange = (keyId: string) => {
+    setSelectedId(null)
+    onChangeFormFilter(keyId)
+  }
+
+  const handlePageChange = (page: number) => {
+    setSelectedId(null)
+    onPageChange(page)
   }
 
   return (
@@ -111,7 +144,7 @@ export function InboxSplitView({
                   key={item.id}
                   type="button"
                   aria-pressed={isCurrent}
-                  onClick={() => onChangeTab(item.id)}
+                  onClick={() => handleTabChange(item.id)}
                   className={`relative flex items-center gap-1.5 px-2.5 py-3 text-xs font-semibold transition ${
                     isCurrent
                       ? 'text-slate-900'
@@ -194,7 +227,7 @@ export function InboxSplitView({
             <select
               id="inbox-form-filter"
               value={selectedFormFilter}
-              onChange={(e) => onChangeFormFilter(e.target.value)}
+              onChange={(e) => handleFormFilterChange(e.target.value)}
               className="rounded-full bg-slate-900 px-3 py-1 text-xs font-semibold text-white"
             >
               <option value="all">All forms</option>
@@ -219,8 +252,14 @@ export function InboxSplitView({
 
         {/* Submission count */}
         <div className="border-b border-slate-100 px-3.5 py-2 text-[11px] font-medium text-slate-500">
-          {submissions.length}{' '}
-          {submissions.length === 1 ? 'submission' : 'submissions'}
+          {totalSubmissions}{' '}
+          {totalSubmissions === 1 ? 'submission' : 'submissions'}
+          {pageCount > 1 && (
+            <span className="text-slate-400">
+              {' '}
+              · Showing {rangeStart}–{rangeEnd}
+            </span>
+          )}
         </div>
 
         {/* Received message list */}
@@ -317,6 +356,16 @@ export function InboxSplitView({
             </ul>
           )}
         </div>
+
+        <Pagination
+          page={currentPage}
+          pageCount={pageCount}
+          onPageChange={handlePageChange}
+          compact
+          disabled={loading || refreshing}
+          ariaLabel="Inbox pagination"
+          className="shrink-0"
+        />
       </div>
 
       {/* Right pane: message reader */}

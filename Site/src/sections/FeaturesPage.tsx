@@ -32,7 +32,7 @@ export function FeaturesPage() {
             them.
           </p>
           <div className="pro-actions">
-            <ButtonLink href={APP_URL}>Compare Plans</ButtonLink>
+            <ButtonLink href="/pricing">Compare Plans</ButtonLink>
             <ButtonLink href={APP_URL}>Upgrade to Pro</ButtonLink>
           </div>
           <p className="pro-fineprint">No credit card required · Cancel anytime</p>

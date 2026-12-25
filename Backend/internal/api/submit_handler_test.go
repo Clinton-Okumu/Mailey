@@ -302,6 +302,29 @@ func TestSanitizeSingleLineTruncatesValidUTF8(t *testing.T) {
 	}
 }
 
+func TestGenerateSubmissionReferenceUsesFormNamePrefix(t *testing.T) {
+	cases := []struct {
+		label  string
+		prefix string
+	}{
+		{"Contact form", "CF"},
+		{"Portfolio Contact", "PC"},
+		{"Support", "SUP"},
+		{"Customer Support Form", "CSF"},
+		{"", "MJ"},
+	}
+	for _, tc := range cases {
+		ref := generateSubmissionReference(tc.label)
+		if !strings.HasPrefix(ref, tc.prefix+"-") {
+			t.Fatalf("label %q: expected prefix %q, got %q", tc.label, tc.prefix+"-", ref)
+		}
+		parts := strings.Split(ref, "-")
+		if len(parts) != 2 || len(parts[1]) != 8 {
+			t.Fatalf("label %q: expected PREFIX-XXXXXXXX reference, got %q", tc.label, ref)
+		}
+	}
+}
+
 func TestSubmitFormatsFieldsWithCanonicalOrderAndEmailRow(t *testing.T) {
 	ks := &mockKeyStore{key: baseKey(), allowIncrement: true}
 	mp := &mockMailer{}
@@ -323,10 +346,10 @@ func TestSubmitFormatsFieldsWithCanonicalOrderAndEmailRow(t *testing.T) {
 		t.Fatalf("expected 1 email, got %d", len(mp.sent))
 	}
 	msg := mp.sent[0]
-	if !strings.HasPrefix(msg.Subject, "New submission from Alice Doe — Portfolio Contact · #MJ-") {
+	if !strings.HasPrefix(msg.Subject, "New submission from Alice Doe — Portfolio Contact · #PC-") {
 		t.Fatalf("unexpected derived subject: %q", msg.Subject)
 	}
-	if !strings.Contains(msg.HTML, ">Reference<") || !strings.Contains(msg.HTML, "MJ-") {
+	if !strings.Contains(msg.HTML, ">Reference<") || !strings.Contains(msg.HTML, "PC-") {
 		t.Fatalf("expected Reference block in email body")
 	}
 	if msg.ReplyTo != "alice@example.com" {

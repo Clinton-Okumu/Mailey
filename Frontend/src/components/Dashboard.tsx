@@ -39,6 +39,33 @@ interface DashboardProps {
   onLogout: () => void
 }
 
+const INBOX_PAGE_SIZE = 20
+
+async function loadSubmissionPage(
+  tab: SubmissionTab,
+  formFilter: string,
+  requestedPage: number,
+) {
+  let page = Math.max(1, requestedPage)
+  let res = await api.listSubmissions(
+    tab,
+    formFilter,
+    INBOX_PAGE_SIZE,
+    (page - 1) * INBOX_PAGE_SIZE,
+  )
+  const totalPages = Math.max(1, Math.ceil(res.total / INBOX_PAGE_SIZE))
+  if (page > totalPages) {
+    page = totalPages
+    res = await api.listSubmissions(
+      tab,
+      formFilter,
+      INBOX_PAGE_SIZE,
+      (page - 1) * INBOX_PAGE_SIZE,
+    )
+  }
+  return { res, page }
+}
+
 export function Dashboard({
   user,
   initialNotice,
@@ -186,7 +213,29 @@ export function Dashboard({
   })
   const [submissionTab, setSubmissionTab] = useState<SubmissionTab>('inbox')
   const [inboxFormFilter, setInboxFormFilter] = useState<string>('all')
+  const [submissionPage, setSubmissionPage] = useState(1)
+  const [submissionTotal, setSubmissionTotal] = useState(0)
   const [loadingSubmissions, setLoadingSubmissions] = useState(true)
+
+  const handleChangeSubmissionTab = (tab: SubmissionTab) => {
+    if (tab === submissionTab) return
+    setLoadingSubmissions(true)
+    setSubmissionTab(tab)
+    setSubmissionPage(1)
+  }
+
+  const handleChangeInboxFormFilter = (keyId: string) => {
+    if (keyId === inboxFormFilter) return
+    setLoadingSubmissions(true)
+    setInboxFormFilter(keyId)
+    setSubmissionPage(1)
+  }
+
+  const handleSubmissionPageChange = (page: number) => {
+    if (page === submissionPage) return
+    setLoadingSubmissions(true)
+    setSubmissionPage(page)
+  }
 
   const handleDismissEndpointCard = () => {
     setEndpointCardDismissed(true)
@@ -206,12 +255,22 @@ export function Dashboard({
     }
   }
 
-  const fetchSubmissions = async (tab: SubmissionTab, formFilter: string) => {
+  const fetchSubmissions = async (
+    tab: SubmissionTab,
+    formFilter: string,
+    page = submissionPage,
+  ) => {
     setRefreshing(true)
     try {
-      const res = await api.listSubmissions(tab, formFilter)
+      const { res, page: resolvedPage } = await loadSubmissionPage(
+        tab,
+        formFilter,
+        page,
+      )
       setSubmissions(res.submissions)
       setSubmissionCounts(res.counts)
+      setSubmissionTotal(res.total)
+      setSubmissionPage(resolvedPage)
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -238,7 +297,12 @@ export function Dashboard({
           prev.map((k) => (k.id === targetKey.id ? result.key! : k)),
         )
       }
-      await fetchSubmissions(submissionTab, inboxFormFilter)
+      if (submissionPage === 1) {
+        await fetchSubmissions(submissionTab, inboxFormFilter, 1)
+      } else {
+        setLoadingSubmissions(true)
+        setSubmissionPage(1)
+      }
       setNotice(result.message)
       return result
     } catch (err) {
@@ -260,7 +324,11 @@ export function Dashboard({
     try {
       const res = await api.updateSubmission(id, patch)
       if (patch.is_spam !== undefined) {
-        await fetchSubmissions(submissionTab, inboxFormFilter)
+        await fetchSubmissions(
+          submissionTab,
+          inboxFormFilter,
+          submissionPage,
+        )
       } else {
         setSubmissions((prev) =>
           prev.map((s) => (s.id === id ? res.submission : s)),
@@ -278,7 +346,7 @@ export function Dashboard({
   const handleDeleteSubmission = async (id: string) => {
     try {
       await api.deleteSubmission(id)
-      await fetchSubmissions(submissionTab, inboxFormFilter)
+      await fetchSubmissions(submissionTab, inboxFormFilter, submissionPage)
       setNotice('Submission deleted.')
     } catch (err) {
       setError(
@@ -317,13 +385,27 @@ export function Dashboard({
 
   useEffect(() => {
     let cancelled = false
+    const requestedPage = submissionPage
     api
-      .listSubmissions(submissionTab, inboxFormFilter)
+      .listSubmissions(
+        submissionTab,
+        inboxFormFilter,
+        INBOX_PAGE_SIZE,
+        (requestedPage - 1) * INBOX_PAGE_SIZE,
+      )
       .then((res) => {
-        if (!cancelled) {
-          setSubmissions(res.submissions)
-          setSubmissionCounts(res.counts)
+        if (cancelled) return
+        const totalPages = Math.max(
+          1,
+          Math.ceil(res.total / INBOX_PAGE_SIZE),
+        )
+        if (requestedPage > totalPages) {
+          setSubmissionPage(totalPages)
+          return
         }
+        setSubmissions(res.submissions)
+        setSubmissionCounts(res.counts)
+        setSubmissionTotal(res.total)
       })
       .catch(() => {
         // handled silently on initial boot
@@ -334,7 +416,7 @@ export function Dashboard({
     return () => {
       cancelled = true
     }
-  }, [submissionTab, inboxFormFilter])
+  }, [submissionTab, inboxFormFilter, submissionPage])
 
   // Global Cmd+K / Ctrl+K shortcut for Quick find
   useEffect(() => {
@@ -370,13 +452,18 @@ export function Dashboard({
     setRefreshing(true)
     setError(null)
     try {
-      const [keysRes, subsRes] = await Promise.all([
+      const [keysRes, pageRes] = await Promise.all([
         api.listKeys(),
-        api.listSubmissions(submissionTab, inboxFormFilter),
+        loadSubmissionPage(submissionTab, inboxFormFilter, submissionPage),
       ])
       setKeys(keysRes.keys)
-      setSubmissions(subsRes.submissions)
-      setSubmissionCounts(subsRes.counts)
+      setSubmissions(pageRes.res.submissions)
+      setSubmissionCounts(pageRes.res.counts)
+      setSubmissionTotal(pageRes.res.total)
+      if (pageRes.page !== submissionPage) {
+        setLoadingSubmissions(true)
+        setSubmissionPage(pageRes.page)
+      }
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : 'Failed to refresh inbox.',
@@ -619,13 +706,17 @@ export function Dashboard({
             keys={keys}
             submissions={submissions}
             counts={submissionCounts}
+            totalSubmissions={submissionTotal}
+            currentPage={submissionPage}
+            pageSize={INBOX_PAGE_SIZE}
             activeTab={submissionTab}
             selectedFormFilter={inboxFormFilter}
             loading={loadingSubmissions}
             refreshing={refreshing}
             endpointCardDismissed={endpointCardDismissed}
-            onChangeTab={setSubmissionTab}
-            onChangeFormFilter={setInboxFormFilter}
+            onChangeTab={handleChangeSubmissionTab}
+            onChangeFormFilter={handleChangeInboxFormFilter}
+            onPageChange={handleSubmissionPageChange}
             onRefresh={() => void handleRefreshInbox()}
             onUpdateSubmission={(id, patch) =>
               void handleUpdateSubmission(id, patch)
@@ -673,7 +764,7 @@ export function Dashboard({
               onSendTest={(k) => void handleSendTest(k)}
               onDelete={(k) => setDeletingKey(k)}
               onOpenInbox={() => {
-                setInboxFormFilter(selectedFormId)
+                handleChangeInboxFormFilter(selectedFormId)
                 handleSelectSection('inbox')
               }}
             />

@@ -390,7 +390,7 @@ func (h *KeyHandler) HandleTestKey(w http.ResponseWriter, r *http.Request) {
 	if !strings.HasPrefix(strings.ToUpper(subject), "[TEST]") {
 		subject = "[TEST] " + subject
 	}
-	reference := generateSubmissionReference()
+	reference := generateSubmissionReference(key.Label)
 	subject = withSubmissionReference(subject, reference)
 
 	htmlBody, textBody, err := mailer.RenderSubmissionEmail(mailer.SubmissionTemplateData{

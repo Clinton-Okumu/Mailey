@@ -4,6 +4,28 @@ import { Button } from '../components/Button'
 
 type FormStatus = 'idle' | 'sending' | 'sent' | 'error'
 
+class SubmitError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'SubmitError'
+  }
+}
+
+function fallbackErrorMessage(status: number): string {
+  if (status === 400) return 'Please check the form fields and try again.'
+  if (status === 401)
+    return 'This contact form is not configured correctly. Please try again later.'
+  if (status === 403)
+    return 'This contact form is currently unavailable. Please try again later.'
+  if (status === 413)
+    return 'Your message is too long. Please shorten it and try again.'
+  if (status === 429)
+    return 'Too many messages have been sent. Please wait a moment and try again.'
+  if (status >= 500)
+    return 'The contact service is temporarily unavailable. Please try again shortly.'
+  return 'Could not send your message right now. Please try again.'
+}
+
 export function ContactPage() {
   const [heading, setHeading] = useState('')
   const [message, setMessage] = useState('')
@@ -39,7 +61,7 @@ export function ContactPage() {
         },
         body: JSON.stringify({
           accessKey: CONTACT_ACCESS_KEY,
-          subject: heading.trim(),
+          heading: heading.trim(),
           message: message.trim(),
           _gotcha: honeypotValue,
         }),
@@ -55,20 +77,21 @@ export function ContactPage() {
       if (!res.ok || data.success !== true) {
         const serverError =
           typeof data.error === 'string' && data.error.trim() !== ''
-            ? data.error
-            : 'Could not send your message right now. Please try again.'
-        throw new Error(serverError)
+            ? data.error.trim()
+            : fallbackErrorMessage(res.status)
+        throw new SubmitError(serverError)
       }
 
+      form.reset()
       setHeading('')
       setMessage('')
       setStatus('sent')
     } catch (err) {
       setStatus('error')
       setError(
-        err instanceof Error
+        err instanceof SubmitError
           ? err.message
-          : 'Could not send your message right now. Please try again.',
+          : 'Could not reach the contact service. Please check your connection and try again.',
       )
     }
   }
@@ -94,12 +117,12 @@ export function ContactPage() {
           <h2 id="contact-form-heading">Send us a message</h2>
 
           {status === 'error' && error && (
-            <p role="alert" className="form-alert">
+            <p role="alert" aria-live="assertive" className="form-alert">
               {error}
             </p>
           )}
           {status === 'sent' && (
-            <p role="status" className="form-success">
+            <p role="status" aria-live="polite" className="form-success">
               Thanks! Your message has been sent. We&apos;ll get back to you by
               email.
             </p>
@@ -112,7 +135,7 @@ export function ContactPage() {
             </label>
             <input
               id="contact-heading"
-              name="subject"
+              name="heading"
               type="text"
               required
               maxLength={200}
@@ -164,7 +187,11 @@ export function ContactPage() {
           />
 
           <div className="contact-form-actions">
-            <Button type="submit" disabled={status === 'sending'}>
+            <Button
+              type="submit"
+              disabled={status === 'sending'}
+              aria-busy={status === 'sending'}
+            >
               {status === 'sending' ? 'Sending...' : 'Send message'}
             </Button>
             {!CONTACT_ACCESS_KEY && (

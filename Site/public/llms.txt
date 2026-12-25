@@ -32,7 +32,8 @@ honeypot, and optional AI triage (spam/intent/reply drafts, fail-open).
 
 - `accessKey` (required) — public `ml_live_...` key identifying the form.
 - `subject` — overrides the derived notification subject; a unique
-  `#MJ-XXXXXXXX` reference is always appended.
+  `#<FORM_PREFIX>-XXXXXXXX` reference is always appended (the prefix comes
+  from the form name, e.g. `#CF-XXXXXXXX` for a "Contact form").
 - `redirectTo` — validated redirect after browser form posts.
 - `replyTo` / `email` — validated sender email used as Reply-To.
 - `_gotcha` / `honeypot` — hidden anti-spam trap; filled values are

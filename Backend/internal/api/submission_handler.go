@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/Clinton-Okumu/Mailey/Backend/internal/middleware"
@@ -38,7 +39,23 @@ func (h *SubmissionHandler) HandleListSubmissions(w http.ResponseWriter, r *http
 		keyID = ""
 	}
 
-	list, err := h.submissions.ListSubmissions(r.Context(), userID, status, keyID, 100)
+	limit := 20
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		if parsed, err := strconv.Atoi(raw); err == nil && parsed > 0 {
+			limit = parsed
+		}
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	offset := 0
+	if raw := strings.TrimSpace(r.URL.Query().Get("offset")); raw != "" {
+		if parsed, err := strconv.Atoi(raw); err == nil && parsed > 0 {
+			offset = parsed
+		}
+	}
+
+	list, err := h.submissions.ListSubmissions(r.Context(), userID, status, keyID, limit, offset)
 	if err != nil {
 		h.logger.Error("list submissions failed", "user_id", userID, "error", err)
 		utils.WriteJSONError(w, http.StatusInternalServerError, "failed to load submissions")
@@ -52,10 +69,22 @@ func (h *SubmissionHandler) HandleListSubmissions(w http.ResponseWriter, r *http
 		return
 	}
 
+	total := counts.All
+	switch status {
+	case "inbox":
+		total = counts.Inbox
+	case "spam":
+		total = counts.Spam
+	}
+
 	_ = utils.WriteJSON(w, http.StatusOK, utils.Envelope{
 		"success":     true,
 		"submissions": list,
 		"counts":      counts,
+		"total":       total,
+		"limit":       limit,
+		"offset":      offset,
+		"has_more":    offset+len(list) < total,
 	})
 }
 

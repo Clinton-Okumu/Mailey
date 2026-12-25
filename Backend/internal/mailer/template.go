@@ -209,7 +209,7 @@ func RenderSubmissionEmail(data SubmissionTemplateData) (htmlOut string, textOut
 }
 
 // buildSubmissionPreheader creates the short inbox-list preview line, e.g.
-// "Therapy form · Name: William Mulwa · Email: w@example.com · Ref MJ-7F3A9C2D".
+// "Therapy form · Name: William Mulwa · Email: w@example.com · Ref CF-7F3A9C2D".
 func buildSubmissionPreheader(data SubmissionTemplateData) string {
 	parts := make([]string, 0, 5)
 	if data.IsTest {

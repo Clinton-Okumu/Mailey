@@ -102,10 +102,6 @@ export function App() {
   useEffect(() => {
     if (DOCS_PATH || (DOCS_QUERY && !user && !checkingSession)) {
       document.title = 'Documentation — Mailey'
-      return
-    }
-    if (!user && !checkingSession) {
-      document.title = 'Sign in — Mailey'
     }
   }, [user, checkingSession])
 

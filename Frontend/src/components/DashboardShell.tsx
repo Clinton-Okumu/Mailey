@@ -388,7 +388,7 @@ export function DashboardShell({
         </a>
         <ThemeToggle />
         <a
-          href={`${SITE_URL}/#contact`}
+          href={`${SITE_URL}/contact`}
           target="_blank"
           rel="noreferrer"
           className="flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"

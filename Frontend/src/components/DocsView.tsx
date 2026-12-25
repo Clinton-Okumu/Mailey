@@ -699,9 +699,11 @@ Accept: application/json
               Without a <InlineCode>subject</InlineCode> field, Mailey derives a
               descriptive subject such as{' '}
               <InlineCode>New submission from Jane Doe — Contact Form</InlineCode>.
-              Every subject ends with a unique reference like{' '}
-              <InlineCode>#MJ-7F3A9C2D</InlineCode> so Gmail and other clients
-              don&apos;t collapse separate submissions into one conversation.
+              Every subject ends with a unique reference whose prefix comes
+              from the form name, like{' '}
+              <InlineCode>#CF-7F3A9C2D</InlineCode> for a &quot;Contact form&quot;,
+              so Gmail and other clients don&apos;t collapse separate submissions
+              into one conversation.
             </P>
 
             <H2>Email footer</H2>
@@ -1251,9 +1253,9 @@ curl -X DELETE "${API_BASE_URL}/api/v1/api-tokens/<token-id>" \
             <H2>Gmail groups emails into one thread</H2>
             <P>
               Mailey already appends a unique reference to each subject and body
-              (for example <InlineCode>#MJ-7F3A9C2D</InlineCode>) to prevent
-              conversation grouping. Older emails sent before this change may
-              remain grouped.
+              (for example <InlineCode>#CF-7F3A9C2D</InlineCode> for a &quot;Contact
+              form&quot;) to prevent conversation grouping. Older emails sent
+              before this change may remain grouped.
             </P>
           </>
         )

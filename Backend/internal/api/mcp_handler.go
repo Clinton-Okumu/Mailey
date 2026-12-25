@@ -550,7 +550,7 @@ func (h *MCPHandler) toolListSubmissions(ctx context.Context, userID string, raw
 	if limit > 100 {
 		limit = 100
 	}
-	list, err := h.submissions.ListSubmissions(ctx, userID, status, keyID, limit)
+	list, err := h.submissions.ListSubmissions(ctx, userID, status, keyID, limit, 0)
 	if err != nil {
 		return nil, errors.New("failed to list submissions")
 	}

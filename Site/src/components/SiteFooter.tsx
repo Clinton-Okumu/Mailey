@@ -12,8 +12,8 @@ const FOOTER_COLUMNS = [
     title: 'Product',
     links: [
       { label: 'Features', href: '/features' },
-      { label: 'How it works', href: '#how-it-works' },
-      { label: 'Pricing', href: APP_URL },
+      { label: 'How it works', href: '/#how-it-works' },
+      { label: 'Pricing', href: '/pricing' },
       { label: 'Form Templates', href: APP_URL },
       { label: 'Integrations', href: `${APP_URL}` },
       { label: 'Documentation', href: DOCS_URL },

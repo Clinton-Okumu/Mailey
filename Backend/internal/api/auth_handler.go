@@ -397,7 +397,7 @@ func (h *AuthHandler) HandleExportData(w http.ResponseWriter, r *http.Request) {
 	var subs []*store.Submission
 	if h.submissions != nil {
 		var err error
-		subs, err = h.submissions.ListSubmissions(r.Context(), userID, "all", "", 200)
+		subs, err = h.submissions.ListSubmissions(r.Context(), userID, "all", "", 200, 0)
 		if err != nil {
 			h.logger.Error("export submissions failed", "user_id", userID, "error", err)
 			utils.WriteJSONError(w, http.StatusInternalServerError, "failed to export data")
