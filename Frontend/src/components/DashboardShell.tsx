@@ -249,6 +249,8 @@ export function DashboardShell({
     handleNavClick(section)
   }
 
+  const accountTypeLabel =
+    user.account_type === 'organization' ? 'Organization' : 'Personal'
   const displayName = user.full_name?.trim() || user.email.split('@')[0] || 'Mailey'
   const userInitial = (displayName.slice(0, 2) || 'M').toUpperCase()
 
@@ -262,7 +264,9 @@ export function DashboardShell({
               Mailey
             </span>
           </div>
-          <p className="truncate text-[11px] text-slate-500">Personal</p>
+          <p className="truncate text-[11px] text-slate-500">
+            {accountTypeLabel}
+          </p>
         </div>
       </div>
 

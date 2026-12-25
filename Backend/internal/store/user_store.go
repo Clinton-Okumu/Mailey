@@ -37,6 +37,7 @@ type User struct {
 	VerificationSentAt         *time.Time `json:"-"`
 	Plan                       string     `json:"plan"`
 	ReferralSource             *string    `json:"referral_source,omitempty"`
+	AccountType                string     `json:"account_type"`
 	FullName                   string     `json:"full_name"`
 	Timezone                   string     `json:"timezone"`
 	EmailPrefs                 EmailPrefs `json:"email_prefs"`
@@ -51,7 +52,7 @@ type ProfileUpdate struct {
 }
 
 type UserStore interface {
-	CreateUser(ctx context.Context, email, passwordHash, verificationToken string, referralSource *string) (*User, error)
+	CreateUser(ctx context.Context, email, passwordHash, verificationToken string, referralSource *string, accountType string) (*User, error)
 	GetUserByEmail(ctx context.Context, email string) (*User, error)
 	GetUserByID(ctx context.Context, id string) (*User, error)
 	VerifyEmailByToken(ctx context.Context, token string) (*User, error)
@@ -83,6 +84,7 @@ func scanUser(row pgx.Row) (*User, error) {
 		&u.VerificationSentAt,
 		&u.Plan,
 		&u.ReferralSource,
+		&u.AccountType,
 		&u.FullName,
 		&u.Timezone,
 		&rawPrefs,
@@ -99,17 +101,23 @@ func scanUser(row pgx.Row) (*User, error) {
 	if u.Timezone == "" {
 		u.Timezone = "UTC"
 	}
+	if u.AccountType == "" {
+		u.AccountType = "personal"
+	}
 	return &u, nil
 }
 
-const userSelectCols = `id, email, password_hash, email_verified, verification_token, verification_token_expires_at, verification_sent_at, plan, referral_source, full_name, timezone, email_prefs, created_at, token_version`
+const userSelectCols = `id, email, password_hash, email_verified, verification_token, verification_token_expires_at, verification_sent_at, plan, referral_source, account_type, full_name, timezone, email_prefs, created_at, token_version`
 
-func (s *PostgresUserStore) CreateUser(ctx context.Context, email, passwordHash, verificationToken string, referralSource *string) (*User, error) {
+func (s *PostgresUserStore) CreateUser(ctx context.Context, email, passwordHash, verificationToken string, referralSource *string, accountType string) (*User, error) {
+	if accountType == "" {
+		accountType = "personal"
+	}
 	query := `
-		INSERT INTO users (email, password_hash, verification_token, verification_token_expires_at, verification_sent_at, referral_source)
-		VALUES ($1, $2, $3, now() + interval '24 hours', now(), $4)
+		INSERT INTO users (email, password_hash, verification_token, verification_token_expires_at, verification_sent_at, referral_source, account_type)
+		VALUES ($1, $2, $3, now() + interval '24 hours', now(), $4, $5)
 		RETURNING ` + userSelectCols
-	u, err := scanUser(s.db.QueryRow(ctx, query, email, passwordHash, verificationToken, referralSource))
+	u, err := scanUser(s.db.QueryRow(ctx, query, email, passwordHash, verificationToken, referralSource, accountType))
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {

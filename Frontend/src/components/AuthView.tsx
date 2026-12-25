@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { api, ApiError, type User } from '../lib/api'
+import { api, ApiError, type AccountType, type User } from '../lib/api'
 import { useUserInvalidSync } from '../lib/useUserInvalidSync'
 import { MaileyLogo } from './MaileyLogo'
 import { ThemeToggle } from './ThemeToggle'
@@ -173,6 +173,7 @@ export function AuthView({
   const [mode, setMode] = useState<AuthMode>(authModeFromLocation)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [accountType, setAccountType] = useState<AccountType>('personal')
   const [referralSource, setReferralSource] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -220,6 +221,7 @@ export function AuthView({
           email.trim(),
           password,
           referralSource || undefined,
+          accountType,
         )
         onAuthenticated(res.user, res.message, res.retry_after)
       } else {
@@ -478,6 +480,64 @@ export function AuthView({
                     : 'Please enter your password.'}
                 </p>
               </div>
+
+              {isRegister && (
+                <fieldset className="mailey-field">
+                  <legend className="block text-sm font-medium text-slate-800">
+                    Account type
+                  </legend>
+                  <span className="mt-0.5 block text-xs text-slate-500">
+                    Choose the option that best describes how you&apos;ll use
+                    Mailey.
+                  </span>
+                  <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {(
+                      [
+                        {
+                          value: 'personal' as const,
+                          label: 'Personal',
+                          description:
+                            'For individuals and personal projects',
+                        },
+                        {
+                          value: 'organization' as const,
+                          label: 'Organization',
+                          description: 'For teams, agencies, and companies',
+                        },
+                      ] as const
+                    ).map((option) => {
+                      const selected = accountType === option.value
+                      return (
+                        <label
+                          key={option.value}
+                          className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 transition ${
+                            selected
+                              ? 'border-slate-900 bg-slate-50 shadow-2xs'
+                              : 'border-slate-300 bg-white hover:border-slate-400'
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="account_type"
+                            value={option.value}
+                            checked={selected}
+                            onChange={() => setAccountType(option.value)}
+                            className="mt-0.5 h-4 w-4 shrink-0 accent-slate-900"
+                          />
+                          <span>
+                            <span className="block text-sm font-semibold text-slate-900">
+                              {option.label}
+                            </span>
+                            <span className="mt-0.5 block text-[11px] leading-relaxed text-slate-500">
+                              {option.description}
+                            </span>
+                          </span>
+                        </label>
+                      )
+                    })}
+                  </div>
+                </fieldset>
+              )}
 
               {isRegister && (
                 <div className="mailey-field">

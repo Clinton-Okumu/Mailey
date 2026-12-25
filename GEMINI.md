@@ -76,7 +76,7 @@ Keep the schema minimal. Submissions and leads are persisted for the dashboard; 
 ```sql
 users (id, email UNIQUE, password_hash, email_verified, verification_token,
        verification_token_expires_at, verification_sent_at, plan, referral_source,
-       full_name, timezone, email_prefs JSONB, token_version, created_at)
+       account_type, full_name, timezone, email_prefs JSONB, token_version, created_at)
 
 access_keys (id, user_id FK, label, public_key UNIQUE,  -- prefix: ml_live_
              recipient_email, allowed_domains TEXT[], monthly_count, monthly_limit,

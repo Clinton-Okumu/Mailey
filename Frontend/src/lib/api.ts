@@ -9,11 +9,14 @@ export interface EmailPrefs {
   quota_alerts: boolean
 }
 
+export type AccountType = 'personal' | 'organization'
+
 export interface User {
   id: string
   email: string
   email_verified: boolean
   plan: string
+  account_type: AccountType
   referral_source?: string
   full_name: string
   timezone: string
@@ -195,7 +198,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   me: () => request<{ success: true; user: User }>('/api/v1/auth/me'),
 
-  register: (email: string, password: string, referralSource?: string) =>
+  register: (
+    email: string,
+    password: string,
+    referralSource?: string,
+    accountType: AccountType = 'personal',
+  ) =>
     request<{
       success: true
       user: User
@@ -207,6 +215,7 @@ export const api = {
       body: JSON.stringify({
         email,
         password,
+        account_type: accountType,
         ...(referralSource ? { referral_source: referralSource } : {}),
       }),
     }),

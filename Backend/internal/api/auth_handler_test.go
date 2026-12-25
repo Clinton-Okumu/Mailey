@@ -16,15 +16,17 @@ import (
 )
 
 type mockUserStore struct {
-	user          *store.User
-	verifyErr     error
-	updatedToken  string
-	updatedExpiry time.Time
+	user               *store.User
+	verifyErr          error
+	updatedToken       string
+	updatedExpiry      time.Time
+	createdAccountType string
 }
 
-func (m *mockUserStore) CreateUser(_ context.Context, email, hash, tok string, _ *string) (*store.User, error) {
+func (m *mockUserStore) CreateUser(_ context.Context, email, hash, tok string, _ *string, accountType string) (*store.User, error) {
 	now := time.Now().UTC()
 	exp := now.Add(24 * time.Hour)
+	m.createdAccountType = accountType
 	m.user = &store.User{
 		ID:                         "user-1",
 		Email:                      email,
@@ -33,6 +35,7 @@ func (m *mockUserStore) CreateUser(_ context.Context, email, hash, tok string, _
 		VerificationTokenExpiresAt: &exp,
 		VerificationSentAt:         &now,
 		Plan:                       "free",
+		AccountType:                accountType,
 	}
 	return m.user, nil
 }
@@ -78,6 +81,60 @@ func (m *mockUserStore) UpdateProfile(context.Context, string, store.ProfileUpda
 func (m *mockUserStore) UpdatePasswordHash(context.Context, string, string) error { return nil }
 func (m *mockUserStore) GetTokenVersion(context.Context, string) (int, error)     { return 0, nil }
 func (m *mockUserStore) DeleteUser(context.Context, string) error                 { return nil }
+
+func TestRegisterValidatesAndStoresAccountType(t *testing.T) {
+	cases := []struct {
+		name       string
+		body       string
+		wantStatus int
+		wantType   string
+		wantInBody string
+	}{
+		{
+			name:       "organization",
+			body:       `{"email":"org@example.com","password":"password123","account_type":"organization"}`,
+			wantStatus: http.StatusCreated,
+			wantType:   "organization",
+			wantInBody: `"account_type":"organization"`,
+		},
+		{
+			name:       "defaults to personal",
+			body:       `{"email":"me@example.com","password":"password123"}`,
+			wantStatus: http.StatusCreated,
+			wantType:   "personal",
+			wantInBody: `"account_type":"personal"`,
+		},
+		{
+			name:       "rejects unknown type",
+			body:       `{"email":"bad@example.com","password":"password123","account_type":"business"}`,
+			wantStatus: http.StatusBadRequest,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			us := &mockUserStore{}
+			mp := &mockMailer{}
+			h := NewAuthHandler(us, nil, nil, nil, mp, []byte("test-secret"), "http://localhost:8080", "http://localhost:5173", false, discardLogger())
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/register", strings.NewReader(tc.body))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			h.HandleRegister(rec, req)
+
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("expected status %d, got %d: %s", tc.wantStatus, rec.Code, rec.Body.String())
+			}
+			if tc.wantType != "" {
+				if us.createdAccountType != tc.wantType {
+					t.Fatalf("expected stored account type %q, got %q", tc.wantType, us.createdAccountType)
+				}
+				if !strings.Contains(rec.Body.String(), tc.wantInBody) {
+					t.Fatalf("expected response to include %s, got %s", tc.wantInBody, rec.Body.String())
+				}
+			}
+		})
+	}
+}
 
 func TestVerifyEmailRedirectsForBrowserStates(t *testing.T) {
 	tok := "valid-tok"

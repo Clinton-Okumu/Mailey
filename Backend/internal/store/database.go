@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS users (
     verification_sent_at TIMESTAMPTZ,
     plan TEXT NOT NULL DEFAULT 'free',
     referral_source TEXT,
+    account_type TEXT NOT NULL DEFAULT 'personal',
     full_name TEXT NOT NULL DEFAULT '',
     timezone TEXT NOT NULL DEFAULT 'UTC',
     email_prefs JSONB NOT NULL DEFAULT '{"product_updates":false,"setup_help":true,"submission_notifications":true,"quota_alerts":true}'::jsonb,
@@ -65,6 +66,7 @@ CREATE TABLE IF NOT EXISTS users (
 ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token_expires_at TIMESTAMPTZ;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_sent_at TIMESTAMPTZ;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_source TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS account_type TEXT NOT NULL DEFAULT 'personal';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS full_name TEXT NOT NULL DEFAULT '';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS timezone TEXT NOT NULL DEFAULT 'UTC';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS email_prefs JSONB NOT NULL DEFAULT '{"product_updates":false,"setup_help":true,"submission_notifications":true,"quota_alerts":true}'::jsonb;

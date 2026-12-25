@@ -99,6 +99,7 @@ type authCredentialsRequest struct {
 	Email          string `json:"email"`
 	Password       string `json:"password"`
 	ReferralSource string `json:"referral_source,omitempty"`
+	AccountType    string `json:"account_type,omitempty"`
 }
 
 func (h *AuthHandler) HandleRegister(w http.ResponseWriter, r *http.Request) {
@@ -132,6 +133,15 @@ func (h *AuthHandler) HandleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	accountType := strings.ToLower(strings.TrimSpace(req.AccountType))
+	if accountType == "" {
+		accountType = "personal"
+	}
+	if accountType != "personal" && accountType != "organization" {
+		utils.WriteJSONError(w, http.StatusBadRequest, "account_type must be personal or organization")
+		return
+	}
+
 	var referralSource *string
 	if trimmed := strings.TrimSpace(req.ReferralSource); trimmed != "" {
 		if len(trimmed) > 64 {
@@ -140,7 +150,7 @@ func (h *AuthHandler) HandleRegister(w http.ResponseWriter, r *http.Request) {
 		referralSource = &trimmed
 	}
 
-	user, err := h.users.CreateUser(r.Context(), email, string(hash), verifyToken, referralSource)
+	user, err := h.users.CreateUser(r.Context(), email, string(hash), verifyToken, referralSource, accountType)
 	if err != nil {
 		if errors.Is(err, store.ErrDuplicateEmail) {
 			utils.WriteJSONError(w, http.StatusConflict, "an account with this email already exists")
