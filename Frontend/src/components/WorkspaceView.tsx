@@ -52,14 +52,16 @@ export function WorkspaceView({
       tagline: 'Stateless form-to-email for personal & static sites',
       monthlyPrice: '$0',
       yearlyPrice: '$0',
+      monthlyNote: 'Free forever · No credit card required',
       yearlyNote: 'Free forever · No credit card required',
       features: [
-        '250 submissions / month per form',
-        'Unlimited forms (ml_live_ keys)',
-        'Domain locking (Origin / Referer)',
-        'Honeypot & rate-limit protection',
-        'Opt-in AI spam & lead triage (1.5s fail-open)',
-        'Zero payload storage (stateless)',
+        'Unlimited Forms',
+        '250 Monthly Submissions',
+        'Unlimited Domains',
+        'Advanced Spam Protection',
+        'hCaptcha Integration',
+        'Custom Redirect Page',
+        'All Basic Features',
       ],
     },
     {
@@ -67,15 +69,22 @@ export function WorkspaceView({
       name: 'Pro',
       badge: 'Coming soon',
       tagline: 'Custom sending domain and higher daily throughput',
-      monthlyPrice: '$7',
-      yearlyPrice: '$5',
-      yearlyNote: '$60 billed yearly · Save $24',
+      monthlyPrice: '$17',
+      yearlyPrice: '$14',
+      monthlyNote: 'Billed monthly · Save $36 a year with yearly billing',
+      yearlyNote: '$173 billed yearly · You save $36 a year',
       features: [
-        '10,000 submissions / month',
-        'Custom sending domain (forms@yourdomain.com)',
-        'Multiple verified recipient emails',
-        'Priority Resend / SES transport',
-        'Remove Mailey footer branding',
+        'Everything from Free Plan',
+        '10k Monthly Submissions',
+        'Team Collaboration',
+        'File Upload / Attachments',
+        'reCaptcha & Cloudflare Turnstile',
+        'Autoresponders / Auto Reply',
+        'Restrict to Domains',
+        '3rd Party Integrations (Webhooks)',
+        'Google Sheets, Notion, Slack, etc.',
+        'Multiple Email Recipients',
+        'Add CC Emails & more..',
       ],
     },
     {
@@ -83,15 +92,17 @@ export function WorkspaceView({
       name: 'Agency',
       badge: 'Coming soon',
       tagline: 'Client workspaces and custom domain routing at scale',
-      monthlyPrice: '$19',
-      yearlyPrice: '$15',
-      yearlyNote: '$180 billed yearly · Save $48',
+      monthlyPrice: '$46',
+      yearlyPrice: '$39',
+      monthlyNote: 'Billed monthly · Save $80 a year with yearly billing',
+      yearlyNote: '$463 billed yearly · You save $80 a year',
       features: [
-        '50,000 submissions / month',
-        'Unlimited client recipient emails',
-        'Team members & shared workspaces',
-        'Custom sending domains per client',
-        'Dedicated rate-limit ceilings',
+        '20k Monthly Submissions',
+        'Team Collaboration',
+        '20 Email Addresses Included',
+        'Unlimited Emails with add-ons',
+        'Manage from single account',
+        'Dedicated Support',
       ],
     },
   ]
@@ -243,7 +254,9 @@ export function WorkspaceView({
                       </span>
                       <span className="ml-1 text-xs text-slate-500">/ month</span>
                       <p className="mt-1 text-[11px] text-slate-500">
-                        {plan.yearlyNote}
+                        {billing === 'yearly'
+                          ? plan.yearlyNote
+                          : plan.monthlyNote}
                       </p>
                     </div>
 
