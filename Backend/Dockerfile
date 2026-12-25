@@ -1,5 +1,5 @@
 # Multi-stage build: golang:alpine -> scratch (~15-20 MB RAM runtime)
-FROM golang:1.27-alpine AS builder
+FROM golang:1.27.5-alpine AS builder
 
 WORKDIR /src
 
