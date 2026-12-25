@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -38,6 +39,9 @@ type User struct {
 	Plan                       string     `json:"plan"`
 	ReferralSource             *string    `json:"referral_source,omitempty"`
 	AccountType                string     `json:"account_type"`
+	GoogleSub                  *string    `json:"-"`
+	HasPassword                bool       `json:"has_password"`
+	HasGoogle                  bool       `json:"has_google"`
 	FullName                   string     `json:"full_name"`
 	Timezone                   string     `json:"timezone"`
 	EmailPrefs                 EmailPrefs `json:"email_prefs"`
@@ -55,6 +59,9 @@ type UserStore interface {
 	CreateUser(ctx context.Context, email, passwordHash, verificationToken string, referralSource *string, accountType string) (*User, error)
 	GetUserByEmail(ctx context.Context, email string) (*User, error)
 	GetUserByID(ctx context.Context, id string) (*User, error)
+	GetUserByGoogleSub(ctx context.Context, googleSub string) (*User, error)
+	CreateGoogleUser(ctx context.Context, email, googleSub, fullName string, referralSource *string, accountType string) (*User, error)
+	LinkGoogleSub(ctx context.Context, userID, googleSub string) (*User, error)
 	VerifyEmailByToken(ctx context.Context, token string) (*User, error)
 	UpdateVerificationToken(ctx context.Context, userID, token string, expiresAt time.Time) error
 	UpdateProfile(ctx context.Context, userID string, update ProfileUpdate) (*User, error)
@@ -85,6 +92,7 @@ func scanUser(row pgx.Row) (*User, error) {
 		&u.Plan,
 		&u.ReferralSource,
 		&u.AccountType,
+		&u.GoogleSub,
 		&u.FullName,
 		&u.Timezone,
 		&rawPrefs,
@@ -104,10 +112,12 @@ func scanUser(row pgx.Row) (*User, error) {
 	if u.AccountType == "" {
 		u.AccountType = "personal"
 	}
+	u.HasPassword = u.PasswordHash != ""
+	u.HasGoogle = u.GoogleSub != nil && *u.GoogleSub != ""
 	return &u, nil
 }
 
-const userSelectCols = `id, email, password_hash, email_verified, verification_token, verification_token_expires_at, verification_sent_at, plan, referral_source, account_type, full_name, timezone, email_prefs, created_at, token_version`
+const userSelectCols = `id, email, COALESCE(password_hash, '') AS password_hash, email_verified, verification_token, verification_token_expires_at, verification_sent_at, plan, referral_source, account_type, google_sub, full_name, timezone, email_prefs, created_at, token_version`
 
 func (s *PostgresUserStore) CreateUser(ctx context.Context, email, passwordHash, verificationToken string, referralSource *string, accountType string) (*User, error) {
 	if accountType == "" {
@@ -144,6 +154,60 @@ func (s *PostgresUserStore) GetUserByID(ctx context.Context, id string) (*User, 
 		return nil, ErrNotFound
 	}
 	return u, err
+}
+
+func (s *PostgresUserStore) GetUserByGoogleSub(ctx context.Context, googleSub string) (*User, error) {
+	query := `SELECT ` + userSelectCols + ` FROM users WHERE google_sub = $1`
+	u, err := scanUser(s.db.QueryRow(ctx, query, googleSub))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return u, err
+}
+
+func (s *PostgresUserStore) CreateGoogleUser(ctx context.Context, email, googleSub, fullName string, referralSource *string, accountType string) (*User, error) {
+	if accountType == "" {
+		accountType = "personal"
+	}
+	query := `
+		INSERT INTO users (email, password_hash, email_verified, referral_source, account_type, google_sub, full_name)
+		VALUES ($1, NULL, true, $2, $3, $4, $5)
+		RETURNING ` + userSelectCols
+	u, err := scanUser(s.db.QueryRow(ctx, query, email, referralSource, accountType, googleSub, fullName))
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			if strings.Contains(pgErr.ConstraintName, "google_sub") {
+				return nil, ErrGoogleAccountLinked
+			}
+			return nil, ErrDuplicateEmail
+		}
+		return nil, err
+	}
+	return u, nil
+}
+
+func (s *PostgresUserStore) LinkGoogleSub(ctx context.Context, userID, googleSub string) (*User, error) {
+	query := `
+		UPDATE users
+		SET google_sub = $2,
+		    email_verified = true,
+		    verification_token = NULL,
+		    verification_token_expires_at = NULL
+		WHERE id = $1 AND (google_sub IS NULL OR google_sub = $2)
+		RETURNING ` + userSelectCols
+	u, err := scanUser(s.db.QueryRow(ctx, query, userID, googleSub))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrGoogleAccountLinked
+		}
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return nil, ErrGoogleAccountLinked
+		}
+		return nil, err
+	}
+	return u, nil
 }
 
 func (s *PostgresUserStore) VerifyEmailByToken(ctx context.Context, token string) (*User, error) {

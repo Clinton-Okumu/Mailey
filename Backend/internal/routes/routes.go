@@ -35,6 +35,7 @@ func SetupRoutes(a *app.Application) http.Handler {
 	apiMux := http.NewServeMux()
 	apiMux.Handle("POST /api/v1/auth/register", a.IPLimiter.LimitByIP(http.HandlerFunc(a.AuthHandler.HandleRegister)))
 	apiMux.Handle("POST /api/v1/auth/login", a.IPLimiter.LimitByIP(http.HandlerFunc(a.AuthHandler.HandleLogin)))
+	apiMux.Handle("POST /api/v1/auth/google", a.IPLimiter.LimitByIP(http.HandlerFunc(a.AuthHandler.HandleGoogleAuth)))
 	apiMux.HandleFunc("POST /api/v1/auth/logout", a.AuthHandler.HandleLogout)
 	apiMux.HandleFunc("GET /api/v1/auth/verify", a.AuthHandler.HandleVerifyEmail)
 

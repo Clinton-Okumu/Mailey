@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"html/template"
@@ -58,16 +59,23 @@ var dummyPasswordHash = func() []byte {
 }()
 
 type AuthHandler struct {
-	users        store.UserStore
-	keys         store.KeyStore
-	submissions  store.SubmissionStore
-	leads        store.LeadStore
-	mailer       mailer.MailProvider
-	jwtSecret    []byte
-	apiBaseURL   string
-	appBaseURL   string
-	secureCookie bool
-	logger       *slog.Logger
+	users          store.UserStore
+	keys           store.KeyStore
+	submissions    store.SubmissionStore
+	leads          store.LeadStore
+	mailer         mailer.MailProvider
+	googleVerifier GoogleVerifier
+	jwtSecret      []byte
+	apiBaseURL     string
+	appBaseURL     string
+	secureCookie   bool
+	logger         *slog.Logger
+}
+
+// WithGoogleVerifier enables Google sign-in for this handler.
+func (h *AuthHandler) WithGoogleVerifier(v GoogleVerifier) *AuthHandler {
+	h.googleVerifier = v
+	return h
 }
 
 func NewAuthHandler(
@@ -98,6 +106,12 @@ func NewAuthHandler(
 type authCredentialsRequest struct {
 	Email          string `json:"email"`
 	Password       string `json:"password"`
+	ReferralSource string `json:"referral_source,omitempty"`
+	AccountType    string `json:"account_type,omitempty"`
+}
+
+type googleAuthRequest struct {
+	Credential     string `json:"credential"`
 	ReferralSource string `json:"referral_source,omitempty"`
 	AccountType    string `json:"account_type,omitempty"`
 }
@@ -133,22 +147,12 @@ func (h *AuthHandler) HandleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	accountType := strings.ToLower(strings.TrimSpace(req.AccountType))
-	if accountType == "" {
-		accountType = "personal"
-	}
-	if accountType != "personal" && accountType != "organization" {
+	accountType, ok := normalizeAccountType(req.AccountType)
+	if !ok {
 		utils.WriteJSONError(w, http.StatusBadRequest, "account_type must be personal or organization")
 		return
 	}
-
-	var referralSource *string
-	if trimmed := strings.TrimSpace(req.ReferralSource); trimmed != "" {
-		if len(trimmed) > 64 {
-			trimmed = trimmed[:64]
-		}
-		referralSource = &trimmed
-	}
+	referralSource := normalizeReferralSource(req.ReferralSource)
 
 	user, err := h.users.CreateUser(r.Context(), email, string(hash), verifyToken, referralSource, accountType)
 	if err != nil {
@@ -161,22 +165,7 @@ func (h *AuthHandler) HandleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if h.keys != nil {
-		if pubKey, keyErr := tokens.GeneratePublicKey(); keyErr == nil {
-			starterKey := &store.AccessKey{
-				UserID:         user.ID,
-				Label:          "Default Form",
-				PublicKey:      pubKey,
-				RecipientEmail: user.Email,
-				AllowedDomains: []string{},
-				MonthlyLimit:   250,
-				AIEnabled:      false,
-			}
-			if err := h.keys.CreateKey(r.Context(), starterKey); err != nil {
-				h.logger.Warn("failed to create starter access key on register", "user_id", user.ID, "error", err)
-			}
-		}
-	}
+	h.createStarterKey(r.Context(), user)
 
 	notice := "Account created. Check your inbox to verify your email address before form submissions go live."
 	var emailSent = true
@@ -231,6 +220,11 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if user.PasswordHash == "" {
+		_ = bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte(req.Password))
+		utils.WriteJSONError(w, http.StatusUnauthorized, "This account uses Google sign-in. Continue with Google instead.")
+		return
+	}
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.Password)); err != nil {
 		utils.WriteJSONError(w, http.StatusUnauthorized, "invalid email or password")
 		return
@@ -248,6 +242,112 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		"user":    user,
 		"token":   jwtToken,
 	})
+}
+
+// HandleGoogleAuth verifies a Google Identity Services ID token, links or
+// creates the Mailey account, and establishes the HTTP-only session cookie.
+func (h *AuthHandler) HandleGoogleAuth(w http.ResponseWriter, r *http.Request) {
+	if h.googleVerifier == nil {
+		utils.WriteJSONError(w, http.StatusServiceUnavailable, "Google sign-in is not configured on this server.")
+		return
+	}
+
+	var req googleAuthRequest
+	if err := utils.ReadJSON(w, r, &req, 16*1024); err != nil {
+		utils.WriteJSONError(w, http.StatusBadRequest, "invalid request payload")
+		return
+	}
+	credential := strings.TrimSpace(req.Credential)
+	if credential == "" {
+		utils.WriteJSONError(w, http.StatusBadRequest, "missing Google credential")
+		return
+	}
+
+	identity, err := h.googleVerifier.Verify(r.Context(), credential)
+	if err != nil || identity == nil || !identity.EmailVerified {
+		h.logger.Warn("google sign-in verification failed", "error", err)
+		utils.WriteJSONError(w, http.StatusUnauthorized, "Google sign-in failed. Please try again.")
+		return
+	}
+	email, err := utils.NormalizeEmail(identity.Email)
+	if err != nil || strings.TrimSpace(identity.Sub) == "" {
+		utils.WriteJSONError(w, http.StatusUnauthorized, "Google account did not include a valid email address.")
+		return
+	}
+
+	accountType, ok := normalizeAccountType(req.AccountType)
+	if !ok {
+		utils.WriteJSONError(w, http.StatusBadRequest, "account_type must be personal or organization")
+		return
+	}
+	referralSource := normalizeReferralSource(req.ReferralSource)
+
+	user, err := h.users.GetUserByGoogleSub(r.Context(), identity.Sub)
+	created := false
+	if err != nil {
+		if !errors.Is(err, store.ErrNotFound) {
+			h.logger.Error("google lookup failed", "error", err)
+			utils.WriteJSONError(w, http.StatusInternalServerError, "failed to sign in with Google")
+			return
+		}
+
+		existing, emailErr := h.users.GetUserByEmail(r.Context(), email)
+		switch {
+		case emailErr == nil:
+			user, err = h.users.LinkGoogleSub(r.Context(), existing.ID, identity.Sub)
+			if err != nil {
+				if errors.Is(err, store.ErrGoogleAccountLinked) {
+					utils.WriteJSONError(w, http.StatusConflict, "This email is already linked to a different Google account.")
+					return
+				}
+				h.logger.Error("link google account failed", "user_id", existing.ID, "error", err)
+				utils.WriteJSONError(w, http.StatusInternalServerError, "failed to link Google account")
+				return
+			}
+		case errors.Is(emailErr, store.ErrNotFound):
+			user, err = h.users.CreateGoogleUser(
+				r.Context(),
+				email,
+				identity.Sub,
+				sanitizeGoogleFullName(identity.Name),
+				referralSource,
+				accountType,
+			)
+			if err != nil {
+				if errors.Is(err, store.ErrDuplicateEmail) || errors.Is(err, store.ErrGoogleAccountLinked) {
+					utils.WriteJSONError(w, http.StatusConflict, "An account with this email already exists. Please try signing in with Google again.")
+					return
+				}
+				h.logger.Error("create google user failed", "error", err)
+				utils.WriteJSONError(w, http.StatusInternalServerError, "failed to create account")
+				return
+			}
+			created = true
+			h.createStarterKey(r.Context(), user)
+		default:
+			h.logger.Error("lookup user by email failed", "error", emailErr)
+			utils.WriteJSONError(w, http.StatusInternalServerError, "failed to sign in with Google")
+			return
+		}
+	}
+
+	jwtToken, err := h.setSessionCookie(w, user)
+	if err != nil {
+		h.logger.Error("sign session jwt failed", "error", err)
+		utils.WriteJSONError(w, http.StatusInternalServerError, "failed to start session")
+		return
+	}
+
+	resp := utils.Envelope{
+		"success": true,
+		"user":    user,
+		"token":   jwtToken,
+		"created": created,
+	}
+	if created {
+		resp["message"] = "Account created with Google. Your starter form is ready."
+	}
+	_ = utils.WriteJSON(w, http.StatusOK, resp)
 }
 
 func (h *AuthHandler) HandleLogout(w http.ResponseWriter, _ *http.Request) {
@@ -352,6 +452,10 @@ func (h *AuthHandler) HandleChangePassword(w http.ResponseWriter, r *http.Reques
 	user, err := h.users.GetUserByID(r.Context(), userID)
 	if err != nil {
 		utils.WriteJSONError(w, http.StatusUnauthorized, "user not found")
+		return
+	}
+	if user.PasswordHash == "" {
+		utils.WriteJSONError(w, http.StatusBadRequest, "This account uses Google sign-in and doesn't have a password yet.")
 		return
 	}
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.CurrentPassword)); err != nil {
@@ -611,6 +715,60 @@ func (h *AuthHandler) sendVerificationEmail(r *http.Request, recipient, verifyTo
 		Text:         textBody,
 		InlineImages: []mailer.InlineImage{mailer.LogoInlineImage()},
 	})
+}
+
+func (h *AuthHandler) createStarterKey(ctx context.Context, user *store.User) {
+	if h.keys == nil {
+		return
+	}
+	pubKey, err := tokens.GeneratePublicKey()
+	if err != nil {
+		h.logger.Warn("failed to generate starter public key", "user_id", user.ID, "error", err)
+		return
+	}
+	starterKey := &store.AccessKey{
+		UserID:         user.ID,
+		Label:          "Default Form",
+		PublicKey:      pubKey,
+		RecipientEmail: user.Email,
+		AllowedDomains: []string{},
+		MonthlyLimit:   250,
+		AIEnabled:      false,
+	}
+	if err := h.keys.CreateKey(ctx, starterKey); err != nil {
+		h.logger.Warn("failed to create starter access key", "user_id", user.ID, "error", err)
+	}
+}
+
+func normalizeAccountType(raw string) (string, bool) {
+	accountType := strings.ToLower(strings.TrimSpace(raw))
+	if accountType == "" {
+		return "personal", true
+	}
+	if accountType == "personal" || accountType == "organization" {
+		return accountType, true
+	}
+	return "", false
+}
+
+func normalizeReferralSource(raw string) *string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil
+	}
+	if len(trimmed) > 64 {
+		trimmed = trimmed[:64]
+	}
+	return &trimmed
+}
+
+func sanitizeGoogleFullName(name string) string {
+	cleaned := sanitizeSingleLine(strings.TrimSpace(name))
+	runes := []rune(cleaned)
+	if len(runes) > 100 {
+		cleaned = strings.TrimSpace(string(runes[:100]))
+	}
+	return cleaned
 }
 
 func (h *AuthHandler) setSessionCookie(w http.ResponseWriter, user *store.User) (string, error) {

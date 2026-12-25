@@ -17,6 +17,8 @@ export interface User {
   email_verified: boolean
   plan: string
   account_type: AccountType
+  has_password: boolean
+  has_google: boolean
   referral_source?: string
   full_name: string
   timezone: string
@@ -224,6 +226,27 @@ export const api = {
     request<{ success: true; user: User }>('/api/v1/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
+    }),
+
+  googleAuth: (payload: {
+    credential: string
+    accountType?: AccountType
+    referralSource?: string
+  }) =>
+    request<{
+      success: true
+      user: User
+      message?: string
+      created?: boolean
+    }>('/api/v1/auth/google', {
+      method: 'POST',
+      body: JSON.stringify({
+        credential: payload.credential,
+        ...(payload.accountType ? { account_type: payload.accountType } : {}),
+        ...(payload.referralSource
+          ? { referral_source: payload.referralSource }
+          : {}),
+      }),
     }),
 
   logout: () =>

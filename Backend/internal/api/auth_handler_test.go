@@ -51,6 +51,41 @@ func (m *mockUserStore) GetUserByID(context.Context, string) (*store.User, error
 	}
 	return m.user, nil
 }
+func (m *mockUserStore) GetUserByGoogleSub(_ context.Context, googleSub string) (*store.User, error) {
+	if m.user == nil || m.user.GoogleSub == nil || *m.user.GoogleSub != googleSub {
+		return nil, store.ErrNotFound
+	}
+	return m.user, nil
+}
+func (m *mockUserStore) CreateGoogleUser(_ context.Context, email, googleSub, fullName string, _ *string, accountType string) (*store.User, error) {
+	now := time.Now().UTC()
+	m.createdAccountType = accountType
+	m.user = &store.User{
+		ID:            "user-google",
+		Email:         email,
+		EmailVerified: true,
+		Plan:          "free",
+		AccountType:   accountType,
+		GoogleSub:     &googleSub,
+		HasPassword:   false,
+		HasGoogle:     true,
+		FullName:      fullName,
+		CreatedAt:     now,
+	}
+	return m.user, nil
+}
+func (m *mockUserStore) LinkGoogleSub(_ context.Context, userID, googleSub string) (*store.User, error) {
+	if m.user == nil || m.user.ID != userID {
+		return nil, store.ErrNotFound
+	}
+	if m.user.GoogleSub != nil && *m.user.GoogleSub != googleSub {
+		return nil, store.ErrGoogleAccountLinked
+	}
+	m.user.GoogleSub = &googleSub
+	m.user.EmailVerified = true
+	m.user.HasGoogle = true
+	return m.user, nil
+}
 func (m *mockUserStore) VerifyEmailByToken(_ context.Context, token string) (*store.User, error) {
 	if m.verifyErr != nil {
 		return nil, m.verifyErr
@@ -81,6 +116,109 @@ func (m *mockUserStore) UpdateProfile(context.Context, string, store.ProfileUpda
 func (m *mockUserStore) UpdatePasswordHash(context.Context, string, string) error { return nil }
 func (m *mockUserStore) GetTokenVersion(context.Context, string) (int, error)     { return 0, nil }
 func (m *mockUserStore) DeleteUser(context.Context, string) error                 { return nil }
+
+type fakeGoogleVerifier struct {
+	identity *GoogleIdentity
+	err      error
+}
+
+func (f fakeGoogleVerifier) Verify(context.Context, string) (*GoogleIdentity, error) {
+	return f.identity, f.err
+}
+
+func TestGoogleAuthCreatesAndLinksAccounts(t *testing.T) {
+	identity := &GoogleIdentity{
+		Sub:           "google-sub-1",
+		Email:         "Google.User@Example.com",
+		EmailVerified: true,
+		Name:          "Google User",
+	}
+	newHandler := func(us *mockUserStore, verifier GoogleVerifier) *AuthHandler {
+		h := NewAuthHandler(us, nil, nil, nil, &mockMailer{}, []byte("test-secret"), "http://localhost:8080", "http://localhost:5173", false, discardLogger())
+		if verifier != nil {
+			h = h.WithGoogleVerifier(verifier)
+		}
+		return h
+	}
+
+	t.Run("creates new organization account", func(t *testing.T) {
+		us := &mockUserStore{}
+		h := newHandler(us, fakeGoogleVerifier{identity: identity})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/google", strings.NewReader(`{"credential":"id-token","account_type":"organization","referral_source":"GitHub"}`))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.HandleGoogleAuth(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+		}
+		if us.user == nil || us.user.Email != "google.user@example.com" {
+			t.Fatalf("expected normalized google user, got %+v", us.user)
+		}
+		if us.createdAccountType != "organization" {
+			t.Fatalf("expected organization account type, got %q", us.createdAccountType)
+		}
+		if !us.user.EmailVerified || !us.user.HasGoogle || us.user.HasPassword {
+			t.Fatalf("unexpected new google user flags: %+v", us.user)
+		}
+		if !strings.Contains(rec.Body.String(), `"created":true`) {
+			t.Fatalf("expected created=true in response: %s", rec.Body.String())
+		}
+	})
+
+	t.Run("signs in existing google account", func(t *testing.T) {
+		sub := identity.Sub
+		us := &mockUserStore{user: &store.User{ID: "user-1", Email: "google.user@example.com", GoogleSub: &sub, HasGoogle: true, Plan: "free"}}
+		h := newHandler(us, fakeGoogleVerifier{identity: identity})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/google", strings.NewReader(`{"credential":"id-token"}`))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.HandleGoogleAuth(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), `"created":false`) {
+			t.Fatalf("expected created=false in response: %s", rec.Body.String())
+		}
+	})
+
+	t.Run("links existing email account", func(t *testing.T) {
+		us := &mockUserStore{user: &store.User{ID: "user-1", Email: "google.user@example.com", PasswordHash: "$2a$10$hash", HasPassword: true, Plan: "free"}}
+		h := newHandler(us, fakeGoogleVerifier{identity: identity})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/google", strings.NewReader(`{"credential":"id-token"}`))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.HandleGoogleAuth(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+		}
+		if us.user.GoogleSub == nil || *us.user.GoogleSub != identity.Sub || !us.user.HasGoogle || !us.user.HasPassword {
+			t.Fatalf("expected linked google account retaining password login: %+v", us.user)
+		}
+	})
+
+	t.Run("rejects failed verification", func(t *testing.T) {
+		us := &mockUserStore{}
+		h := newHandler(us, fakeGoogleVerifier{err: errors.New("bad token")})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/google", strings.NewReader(`{"credential":"bad"}`))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.HandleGoogleAuth(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("expected 401, got %d: %s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("unconfigured returns 503", func(t *testing.T) {
+		h := newHandler(&mockUserStore{}, nil)
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/google", strings.NewReader(`{"credential":"id-token"}`))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.HandleGoogleAuth(rec, req)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("expected 503, got %d: %s", rec.Code, rec.Body.String())
+		}
+	})
+}
 
 func TestRegisterValidatesAndStoresAccountType(t *testing.T) {
 	cases := []struct {

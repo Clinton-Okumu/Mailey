@@ -28,6 +28,7 @@ type Config struct {
 	APIURL             string
 	AppURL             string
 	CORSAllowedOrigins []string
+	GoogleClientID     string
 	GeminiAPIKey       string
 	GeminiModel        string
 }
@@ -50,16 +51,17 @@ type Application struct {
 
 func LoadConfig() (Config, error) {
 	cfg := Config{
-		Port:         envOrDefault("PORT", "8080"),
-		Env:          envOrDefault("ENV", "development"),
-		DatabaseURL:  strings.TrimSpace(os.Getenv("DATABASE_URL")),
-		JWTSecret:    strings.TrimSpace(os.Getenv("JWT_SECRET")),
-		ResendAPIKey: strings.TrimSpace(os.Getenv("RESEND_API_KEY")),
-		MailFrom:     envOrDefault("MAIL_FROM", "Mailey <forms@mailey.dev>"),
-		APIURL:       envOrDefault("API_URL", "http://localhost:8080"),
-		AppURL:       envOrDefault("APP_URL", "http://localhost:5173"),
-		GeminiAPIKey: strings.TrimSpace(os.Getenv("GEMINI_API_KEY")),
-		GeminiModel:  envOrDefault("GEMINI_MODEL", "gemini-2.0-flash"),
+		Port:           envOrDefault("PORT", "8080"),
+		Env:            envOrDefault("ENV", "development"),
+		DatabaseURL:    strings.TrimSpace(os.Getenv("DATABASE_URL")),
+		JWTSecret:      strings.TrimSpace(os.Getenv("JWT_SECRET")),
+		ResendAPIKey:   strings.TrimSpace(os.Getenv("RESEND_API_KEY")),
+		MailFrom:       envOrDefault("MAIL_FROM", "Mailey <forms@mailey.dev>"),
+		APIURL:         envOrDefault("API_URL", "http://localhost:8080"),
+		AppURL:         envOrDefault("APP_URL", "http://localhost:5173"),
+		GoogleClientID: strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_ID")),
+		GeminiAPIKey:   strings.TrimSpace(os.Getenv("GEMINI_API_KEY")),
+		GeminiModel:    envOrDefault("GEMINI_MODEL", "gemini-2.0-flash"),
 	}
 
 	if cfg.DatabaseURL == "" {
@@ -129,11 +131,16 @@ func NewApplication(ctx context.Context, cfg Config, logger *slog.Logger) (*Appl
 	jwtSecret := []byte(cfg.JWTSecret)
 	secureCookie := cfg.Env == "production" || strings.HasPrefix(cfg.APIURL, "https://")
 
+	authHandler := api.NewAuthHandler(userStore, keyStore, submissionStore, leadStore, mailProvider, jwtSecret, cfg.APIURL, cfg.AppURL, secureCookie, logger)
+	if cfg.GoogleClientID != "" {
+		authHandler = authHandler.WithGoogleVerifier(api.NewGoogleTokenVerifier(cfg.GoogleClientID))
+	}
+
 	return &Application{
 		Config:            cfg,
 		Logger:            logger,
 		DB:                db,
-		AuthHandler:       api.NewAuthHandler(userStore, keyStore, submissionStore, leadStore, mailProvider, jwtSecret, cfg.APIURL, cfg.AppURL, secureCookie, logger),
+		AuthHandler:       authHandler,
 		KeyHandler:        api.NewKeyHandler(keyStore, userStore, submissionStore, leadStore, mailProvider, classifier, logger),
 		SubmissionHandler: api.NewSubmissionHandler(submissionStore, logger),
 		LeadHandler:       api.NewLeadHandler(leadStore, logger),

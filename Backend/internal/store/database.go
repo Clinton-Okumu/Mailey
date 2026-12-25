@@ -14,6 +14,7 @@ var (
 	ErrDuplicateEmail      = errors.New("email already registered")
 	ErrQuotaExceeded       = errors.New("monthly quota exceeded")
 	ErrVerificationExpired = errors.New("verification token expired")
+	ErrGoogleAccountLinked = errors.New("google account already linked")
 )
 
 // Open initializes a pgxpool.Pool tuned for free-tier PostgreSQL hosts (Neon/Supabase).
@@ -48,7 +49,8 @@ const schemaSQL = `
 CREATE TABLE IF NOT EXISTS users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     email TEXT UNIQUE NOT NULL,
-    password_hash TEXT NOT NULL,
+    password_hash TEXT,
+    google_sub TEXT,
     email_verified BOOLEAN NOT NULL DEFAULT false,
     verification_token TEXT,
     verification_token_expires_at TIMESTAMPTZ,
@@ -71,6 +73,9 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS full_name TEXT NOT NULL DEFAULT '';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS timezone TEXT NOT NULL DEFAULT 'UTC';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS email_prefs JSONB NOT NULL DEFAULT '{"product_updates":false,"setup_help":true,"submission_notifications":true,"quota_alerts":true}'::jsonb;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INT NOT NULL DEFAULT 0;
+ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub ON users(google_sub) WHERE google_sub IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS access_keys (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

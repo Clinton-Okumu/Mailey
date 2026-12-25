@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, ApiError, type AccountType, type User } from '../lib/api'
+import {
+  getGoogleAccountsId,
+  GOOGLE_CLIENT_ID,
+  loadGoogleIdentityScript,
+} from '../lib/googleIdentity'
+import { useTheme } from '../lib/theme'
 import { useUserInvalidSync } from '../lib/useUserInvalidSync'
 import { MaileyLogo } from './MaileyLogo'
 import { ThemeToggle } from './ThemeToggle'
@@ -177,11 +183,18 @@ export function AuthView({
   const [referralSource, setReferralSource] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [googleSubmitting, setGoogleSubmitting] = useState(false)
+  const [googleReady, setGoogleReady] = useState(false)
+  const [googleFailed, setGoogleFailed] = useState(false)
   const [notice, setNotice] = useState<string | null>(initialNotice ?? null)
   const [error, setError] = useState<string | null>(initialError ?? null)
   const formRef = useRef<HTMLFormElement>(null)
+  const googleButtonRef = useRef<HTMLDivElement>(null)
+  const googleCallbackRef = useRef<(credential: string) => void>(() => {})
+  const { rendered: renderedTheme } = useTheme()
   useUserInvalidSync(formRef)
   const isRegister = mode === 'register'
+  const busy = submitting || googleSubmitting
 
   useEffect(() => {
     const onPopState = () => setMode(authModeFromLocation())
@@ -196,7 +209,7 @@ export function AuthView({
   }, [isRegister])
 
   const switchMode = (next: AuthMode) => {
-    if (next === mode || submitting) return
+    if (next === mode || busy) return
     setMode(next)
     setPassword('')
     setShowPassword(false)
@@ -212,6 +225,7 @@ export function AuthView({
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
 
+    if (busy) return
     setError(null)
     setNotice(null)
     setSubmitting(true)
@@ -240,6 +254,88 @@ export function AuthView({
       setSubmitting(false)
     }
   }
+
+  const handleGoogleCredential = async (credential: string) => {
+    if (busy) return
+    setError(null)
+    setNotice(null)
+    setGoogleSubmitting(true)
+    try {
+      const res = await api.googleAuth({
+        credential,
+        accountType: isRegister ? accountType : undefined,
+        referralSource: isRegister
+          ? referralSource.trim() || undefined
+          : undefined,
+      })
+      onAuthenticated(res.user, res.message)
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "We couldn't sign in with Google. Please try again.",
+      )
+    } finally {
+      setGoogleSubmitting(false)
+    }
+  }
+
+  useEffect(() => {
+    googleCallbackRef.current = (credential: string) => {
+      void handleGoogleCredential(credential)
+    }
+  })
+
+  useEffect(() => {
+    if (!GOOGLE_CLIENT_ID) return
+    let cancelled = false
+
+    loadGoogleIdentityScript()
+      .then(() => {
+        if (cancelled) return
+        const googleId = getGoogleAccountsId()
+        const container = googleButtonRef.current
+        if (!googleId || !container) return
+
+        googleId.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          ux_mode: 'popup',
+          context: isRegister ? 'signup' : 'signin',
+          callback: (response) => {
+            if (response.credential) {
+              googleCallbackRef.current(response.credential)
+              return
+            }
+            setError(
+              'Google sign-in did not return a credential. Please try again.',
+            )
+          },
+        })
+        container.innerHTML = ''
+        const width = Math.min(
+          Math.max(container.clientWidth || 320, 240),
+          400,
+        )
+        googleId.renderButton(container, {
+          type: 'standard',
+          theme: renderedTheme === 'dark' ? 'filled_black' : 'outline',
+          size: 'large',
+          text: 'continue_with',
+          shape: 'pill',
+          logo_alignment: 'center',
+          width,
+        })
+        setGoogleReady(true)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setGoogleFailed(true)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [isRegister, renderedTheme])
 
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 pt-16 pb-10 sm:px-6">
@@ -277,7 +373,7 @@ export function AuthView({
             >
               <button
                 type="button"
-                disabled={submitting}
+                disabled={busy}
                 aria-pressed={!isRegister}
                 onClick={() => switchMode('login')}
                 className={`rounded-lg py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
@@ -290,7 +386,7 @@ export function AuthView({
               </button>
               <button
                 type="button"
-                disabled={submitting}
+                disabled={busy}
                 aria-pressed={isRegister}
                 onClick={() => switchMode('register')}
                 className={`rounded-lg py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
@@ -345,6 +441,31 @@ export function AuthView({
                   <path d="M12 16h.01" />
                 </svg>
                 <span>{error}</span>
+              </div>
+            )}
+
+            {GOOGLE_CLIENT_ID && !googleFailed && (
+              <div className="mb-5">
+                <div className="relative flex min-h-11 w-full items-center justify-center">
+                  {!googleReady && (
+                    <span className="pointer-events-none absolute inset-0 inline-flex items-center justify-center rounded-full border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700">
+                      Continue with Google
+                    </span>
+                  )}
+                  <div
+                    ref={googleButtonRef}
+                    className={`flex min-h-11 w-full justify-center${
+                      busy ? ' pointer-events-none opacity-60' : ''
+                    }`}
+                  />
+                </div>
+                <div className="mt-5 flex items-center gap-3" aria-hidden="true">
+                  <span className="h-px flex-1 bg-slate-200" />
+                  <span className="text-[11px] font-medium tracking-wider text-slate-400 uppercase">
+                    or continue with email
+                  </span>
+                  <span className="h-px flex-1 bg-slate-200" />
+                </div>
               </div>
             )}
 
@@ -583,7 +704,7 @@ export function AuthView({
 
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={busy}
                 aria-busy={submitting}
                 className="group flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-slate-900/15 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
               >

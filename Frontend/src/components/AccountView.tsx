@@ -189,6 +189,7 @@ export function AccountView({
   }
 
   const initials = computeInitials(fullName, user.email)
+  const hasPassword = user.has_password !== false
 
   const toggleItems: {
     key: keyof EmailPrefs
@@ -381,22 +382,30 @@ export function AccountView({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-semibold text-slate-900">
-                  Email &amp; password
+                  {hasPassword ? 'Email & password' : 'Google sign-in'}
                 </p>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Signed in as {user.email} with HTTP-only JWT session cookie.
+                  {hasPassword
+                    ? `Signed in as ${user.email} with HTTP-only JWT session cookie.`
+                    : `Signed in as ${user.email} with Google. Password sign-in is not set up for this account.`}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowPasswordForm((v) => !v)
-                  setPasswordError(null)
-                }}
-                className="rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
-              >
-                {showPasswordForm ? 'Cancel' : 'Change password'}
-              </button>
+              {hasPassword ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPasswordForm((v) => !v)
+                    setPasswordError(null)
+                  }}
+                  className="rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                >
+                  {showPasswordForm ? 'Cancel' : 'Change password'}
+                </button>
+              ) : (
+                <span className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-medium text-slate-500">
+                  Google account
+                </span>
+              )}
             </div>
 
             {showPasswordForm && (

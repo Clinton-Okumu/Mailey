@@ -74,7 +74,7 @@ Mailey/
 Keep the schema minimal. Submissions and leads are persisted for the dashboard; personal API tokens store only SHA-256 hashes. On the free tier, `access_keys.recipient_email` is locked to the owner's verified `users.email` to prevent third-party inbox spam.
 
 ```sql
-users (id, email UNIQUE, password_hash, email_verified, verification_token,
+users (id, email UNIQUE, password_hash, google_sub UNIQUE, email_verified, verification_token,
        verification_token_expires_at, verification_sent_at, plan, referral_source,
        account_type, full_name, timezone, email_prefs JSONB, token_version, created_at)
 
