@@ -12,6 +12,14 @@ import (
 func SetupRoutes(a *app.Application) http.Handler {
 	mux := http.NewServeMux()
 
+	// Root health/info endpoint for hosting platform probes.
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		_ = utils.WriteJSON(w, http.StatusOK, utils.Envelope{
+			"name":   "Mailey API",
+			"status": "ok",
+		})
+	})
+
 	// Health check
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if a.DB != nil {

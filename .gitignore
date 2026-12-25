@@ -14,3 +14,4 @@ Backend/*.exe
 node_modules/
 dist/
 .astro/
+.neon

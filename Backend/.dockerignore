@@ -1,0 +1,5 @@
+.env
+.env.*
+mailey
+*.exe
+*.log

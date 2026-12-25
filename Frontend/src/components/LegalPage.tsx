@@ -10,7 +10,7 @@ interface LegalSection {
   body: ReactNode
 }
 
-const CONTACT_EMAIL = 'forms@mailey.dev'
+const CONTACT_EMAIL = 'forms@mailey-mail.co.ke'
 const LAST_UPDATED = 'December 23, 2026'
 
 const linkClass =

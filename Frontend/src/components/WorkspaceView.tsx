@@ -474,7 +474,7 @@ export function WorkspaceView({
                 <p className="mt-1 text-xs text-slate-500">
                   Free-tier emails are sent from{' '}
                   <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-800">
-                    forms@mailey.dev
+                    forms@mailey-mail.co.ke
                   </code>
                   . Custom sending domains (SPF/DKIM/DMARC) are planned for Pro.
                 </p>

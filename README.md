@@ -41,7 +41,7 @@ Mailey/
 
 ### Prerequisites
 
-- Go 1.24+
+- Go 1.27+
 - Node.js 20+ and `pnpm`
 - PostgreSQL 14+ (local, Neon, or Supabase)
 
@@ -84,7 +84,7 @@ Mailey/
 ### Standard HTML Form
 
 ```html
-<form action="https://api.mailey.dev/submit" method="POST">
+<form action="https://api.mailey-mail.co.ke/submit" method="POST">
   <input type="hidden" name="accessKey" value="ml_live_your_public_key" />
   <input type="text" name="_gotcha" style="display:none" tabindex="-1" autocomplete="off" />
 
@@ -110,7 +110,7 @@ Mailey/
 ### JavaScript `fetch()`
 
 ```js
-const res = await fetch("https://api.mailey.dev/submit", {
+const res = await fetch("https://api.mailey-mail.co.ke/submit", {
   method: "POST",
   headers: {
     "Content-Type": "application/json",

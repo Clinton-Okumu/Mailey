@@ -24,7 +24,7 @@ type ResendProvider struct {
 
 func NewResendProvider(apiKey, fromAddr string) *ResendProvider {
 	if strings.TrimSpace(fromAddr) == "" {
-		fromAddr = "Mailey <forms@mailey.dev>"
+		fromAddr = "Mailey <forms@mailey-mail.co.ke>"
 	}
 	return &ResendProvider{
 		apiKey:   apiKey,

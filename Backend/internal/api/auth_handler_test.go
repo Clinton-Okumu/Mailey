@@ -383,7 +383,7 @@ func TestResendVerificationCooldownAndFriendlyError(t *testing.T) {
 
 	// 3. Resend unverified domain error -> friendly 502 message
 	us.user.VerificationSentAt = &old
-	mpFail := &mockMailer{err: errors.New(`resend API error (status 403): {"message":"The mailey.dev domain is not verified."}`)}
+	mpFail := &mockMailer{err: errors.New(`resend API error (status 403): {"message":"The mailey-mail.co.ke domain is not verified."}`)}
 	hFail := NewAuthHandler(us, nil, nil, nil, mpFail, secret, "http://localhost:8080", "http://localhost:5173", false, discardLogger())
 	rec3 := httptest.NewRecorder()
 	authMW.RequireAuth(http.HandlerFunc(hFail.HandleResendVerification)).ServeHTTP(rec3, makeAuthReq())
