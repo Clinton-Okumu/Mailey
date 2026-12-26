@@ -16,7 +16,7 @@ export const CONTACT_HREF = `mailto:${CONTACT_EMAIL}`
 // Public access key for the "Contact form" on the marketing site. Safe to
 // embed in client-side code; override with VITE_CONTACT_ACCESS_KEY if needed.
 const DEFAULT_CONTACT_ACCESS_KEY =
-  'ml_live_2fad6832e551da6a2dba3d899df841b0'
+  'ml_live_5357c0648eab5f15d6d55c1fcd91acdd'
 
 export const CONTACT_ACCESS_KEY = (
   import.meta.env.VITE_CONTACT_ACCESS_KEY || DEFAULT_CONTACT_ACCESS_KEY
