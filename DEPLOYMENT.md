@@ -69,7 +69,7 @@ Without a verified domain, Resend's `onboarding@resend.dev` sender can only deli
 ```env
 VITE_API_URL=https://api.mailey-mail.co.ke
 VITE_APP_URL=https://app.mailey-mail.co.ke
-VITE_CONTACT_ACCESS_KEY=ml_live_717583054b03bd140996efef28b42089
+VITE_CONTACT_ACCESS_KEY=ml_live_8196c5403c2c0f04444783e418c756a6
 ```
 
 3. Add domain `mailey-mail.co.ke` (and optionally redirect `www.mailey-mail.co.ke` to the apex).
