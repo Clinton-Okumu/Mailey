@@ -369,7 +369,7 @@ export function LeadsView({
       )}
 
       {/* Top header & actions bar */}
-      <section className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs sm:flex-row sm:items-center">
+      <section className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:flex-row sm:items-center sm:p-6">
         <div>
           <h2 className="text-base font-bold tracking-tight text-slate-900">
             Lead management
@@ -415,9 +415,9 @@ export function LeadsView({
 
       {/* Preview your enquiries card */}
       {showPreview && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
-          <div className="flex items-start justify-between gap-4">
-            <div>
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-6">
+          <div className="flex items-start justify-between gap-3 sm:gap-4">
+            <div className="min-w-0">
               <h3 className="text-sm font-bold text-slate-900">
                 Preview your enquiries
               </h3>
@@ -430,7 +430,7 @@ export function LeadsView({
             <button
               type="button"
               onClick={() => setShowPreview(false)}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+              className="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
             >
               Close
             </button>
@@ -448,7 +448,7 @@ export function LeadsView({
                 id="leads-preview-form"
                 value={previewKeyParam}
                 onChange={(e) => setPreviewFormId(e.target.value)}
-                className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 focus:border-slate-900"
+                className="max-w-[65vw] rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 focus:border-slate-900 sm:max-w-xs"
               >
                 <option value="all">All forms</option>
                 {keys.map((k) => (
@@ -553,11 +553,11 @@ export function LeadsView({
                             )}
                           </div>
                         </button>
-                        <div className="flex shrink-0 items-center gap-2 self-end sm:self-center">
+                        <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:self-center">
                           <button
                             type="button"
                             onClick={() => openSubmissionPreview(sub)}
-                            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                            className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 sm:flex-none"
                           >
                             Preview
                           </button>
@@ -565,7 +565,7 @@ export function LeadsView({
                             type="button"
                             disabled={trackingId === sub.id}
                             onClick={() => void handleTrackSubmission(sub)}
-                            className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
+                            className="flex-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50 sm:flex-none"
                           >
                             {trackingId === sub.id
                               ? 'Tracking...'
@@ -657,7 +657,7 @@ export function LeadsView({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
             <label htmlFor="leads-stage-filter" className="visually-hidden">
               Filter by stage
             </label>
@@ -665,7 +665,7 @@ export function LeadsView({
               id="leads-stage-filter"
               value={stageFilter}
               onChange={(e) => setStageFilter(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-slate-900"
+              className="max-w-[55vw] rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-slate-900 sm:max-w-none"
             >
               <option value="all">All stages</option>
               {STAGES.map((s) => (
@@ -679,7 +679,7 @@ export function LeadsView({
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex w-full items-center gap-2 sm:w-auto">
             <label htmlFor="leads-email-search" className="visually-hidden">
               Find by email or name
             </label>
@@ -689,7 +689,7 @@ export function LeadsView({
               value={emailQuery}
               onChange={(e) => setEmailQuery(e.target.value)}
               placeholder="Find by email or name"
-              className="w-56 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-slate-900 sm:w-64"
+              className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-slate-900 sm:w-56 md:w-64"
             />
           </div>
         </div>
@@ -716,12 +716,88 @@ export function LeadsView({
           </p>
         </div>
       ) : viewMode === 'list' ? (
-        <div
-          role="region"
-          aria-label="Leads list"
-          tabIndex={0}
-          className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-2xs"
-        >
+        <>
+          {/* Mobile lead cards */}
+          <ul className="space-y-3 md:hidden">
+            {leads.map((lead) => (
+              <li
+                key={lead.id}
+                className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => openLeadDetail(lead)}
+                    className="min-w-0 flex-1 text-left"
+                  >
+                    <span className="block truncate text-sm font-semibold text-slate-900 underline-offset-4 hover:underline">
+                      {lead.name || lead.email || 'Unnamed lead'}
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs text-slate-500">
+                      {lead.email || lead.subject}
+                    </span>
+                  </button>
+                  <select
+                    aria-label={`Stage for ${lead.name || lead.email}`}
+                    value={lead.stage}
+                    onChange={(e) =>
+                      void handleInlineStageChange(
+                        lead.id,
+                        e.target.value as LeadStage,
+                      )
+                    }
+                    className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${stageBadgeClass(lead.stage)}`}
+                  >
+                    {STAGES.map((s) => (
+                      <option
+                        key={s.id}
+                        value={s.id}
+                        className="bg-white text-slate-900"
+                      >
+                        {s.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                  <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                    {lead.form_label}
+                  </span>
+                  {lead.next_follow_up && (
+                    <span className="ml-auto font-mono">
+                      Follow up {formatShortDate(lead.next_follow_up)}
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openLeadPreview(lead)}
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                  >
+                    Preview
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openLeadDetail(lead)}
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                  >
+                    Details
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          {/* Desktop leads table */}
+          <div
+            role="region"
+            aria-label="Leads list"
+            tabIndex={0}
+            className="hidden overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-2xs md:block"
+          >
           <table className="w-full min-w-[680px] border-collapse text-left">
             <caption className="visually-hidden">
               Tracked leads with form, stage, follow-up date, and actions
@@ -812,7 +888,8 @@ export function LeadsView({
               ))}
             </tbody>
           </table>
-        </div>
+          </div>
+        </>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5">
           {STAGES.map((stage) => {

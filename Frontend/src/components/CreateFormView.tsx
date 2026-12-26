@@ -56,7 +56,7 @@ export function CreateFormView({
   return (
     <div className="w-full space-y-6">
       {/* Breadcrumb bar */}
-      <div className="flex items-center gap-2 text-xs text-slate-500">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
         <button
           type="button"
           onClick={onBack}
@@ -85,7 +85,7 @@ export function CreateFormView({
 
       {/* 2-column Create + What happens next */}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs sm:p-8 lg:col-span-7">
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs sm:p-8 lg:col-span-7">
           <h2 className="text-lg font-bold tracking-tight text-slate-900">
             Create a new form
           </h2>
@@ -197,11 +197,11 @@ export function CreateFormView({
                 type="checkbox"
                 checked={aiEnabled}
                 onChange={(e) => setAiEnabled(e.target.checked)}
-                className="mt-1 h-4 w-4 rounded border-slate-300 accent-slate-900"
+                className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 accent-slate-900"
               />
             </label>
 
-            <div className="flex items-center gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-3 pt-1">
               <button
                 type="submit"
                 disabled={submitting}
@@ -221,7 +221,7 @@ export function CreateFormView({
           </form>
         </section>
 
-        <aside className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs sm:p-8 lg:col-span-5">
+        <aside className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs sm:p-8 lg:col-span-5">
           <h3 className="text-sm font-bold text-slate-900">
             What happens next
           </h3>

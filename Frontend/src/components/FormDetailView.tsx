@@ -164,7 +164,7 @@ export function FormDetailView({
       {/* Breadcrumb + header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <div className="flex items-center gap-2 text-xs text-slate-500">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
             <button
               type="button"
               onClick={onBack}
@@ -191,7 +191,7 @@ export function FormDetailView({
           </div>
 
           <div className="mt-2 flex flex-wrap items-center gap-2.5">
-            <h2 className="text-2xl font-bold tracking-tight text-slate-900">
+            <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
               {accessKey.label}
             </h2>
             <span
@@ -222,7 +222,7 @@ export function FormDetailView({
           </p>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex flex-wrap shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={() => void copyText(agentPrompt, 'prompt')}
@@ -252,7 +252,7 @@ export function FormDetailView({
       <div
         role="group"
         aria-label="Form editor tabs"
-        className="flex items-center gap-1 border-b border-slate-200"
+        className="flex items-center gap-1 overflow-x-auto border-b border-slate-200"
       >
         {(
           [
@@ -267,7 +267,7 @@ export function FormDetailView({
               type="button"
               aria-pressed={isCurrent}
               onClick={() => setTab(item.id)}
-              className={`relative px-3.5 py-2.5 text-xs font-semibold transition sm:text-sm ${
+              className={`relative shrink-0 px-3.5 py-2.5 text-xs font-semibold transition sm:text-sm ${
                 isCurrent
                   ? 'text-slate-900'
                   : 'text-slate-500 hover:text-slate-800'
@@ -344,7 +344,7 @@ export function FormDetailView({
           </div>
 
           {/* 30-day quota bar */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-semibold text-slate-800">
                 30-Day Delivery Quota
@@ -401,11 +401,15 @@ export function FormDetailView({
                 {copied === 'snippet' ? 'Copied!' : 'Copy snippet'}
               </button>
             </div>
-            <CodeBlock code={activeSnippet} language={codeLanguage} className="p-5" />
+            <CodeBlock
+              code={activeSnippet}
+              language={codeLanguage}
+              className="p-4 sm:p-5"
+            />
           </section>
 
           {/* AI integration prompt */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
@@ -443,7 +447,7 @@ export function FormDetailView({
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
           <form
             onSubmit={handleSaveSettings}
-            className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs lg:col-span-8"
+            className="space-y-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-6 lg:col-span-8"
           >
             <div>
               <label
@@ -501,7 +505,7 @@ export function FormDetailView({
                   type="checkbox"
                   checked={aiEnabled}
                   onChange={(e) => setAiEnabled(e.target.checked)}
-                  className="mt-1 h-4 w-4 rounded border-slate-300 accent-slate-900"
+                  className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 accent-slate-900"
                 />
               </label>
 
@@ -519,7 +523,7 @@ export function FormDetailView({
                   type="checkbox"
                   checked={autoTrackLeads}
                   onChange={(e) => setAutoTrackLeads(e.target.checked)}
-                  className="mt-1 h-4 w-4 rounded border-slate-300 accent-slate-900"
+                  className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 accent-slate-900"
                 />
               </label>
 
@@ -537,7 +541,7 @@ export function FormDetailView({
                   type="checkbox"
                   checked={isActive}
                   onChange={(e) => setIsActive(e.target.checked)}
-                  className="mt-1 h-4 w-4 rounded border-slate-300 accent-slate-900"
+                  className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 accent-slate-900"
                 />
               </label>
             </div>
@@ -554,7 +558,7 @@ export function FormDetailView({
           </form>
 
           {/* Danger Zone */}
-          <aside className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs lg:col-span-4">
+          <aside className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-6 lg:col-span-4">
             <h3 className="text-sm font-bold text-slate-900">
               Key rotation &amp; danger zone
             </h3>

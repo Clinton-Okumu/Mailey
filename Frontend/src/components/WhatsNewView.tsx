@@ -98,7 +98,7 @@ export function WhatsNewView() {
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-6 sm:flex-row sm:items-end">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-slate-900">
+          <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
             What&apos;s new
           </h2>
           <p className="mt-1 max-w-xl text-sm text-slate-500">
@@ -141,7 +141,7 @@ export function WhatsNewView() {
         {visible.map((entry) => (
           <article
             key={entry.id}
-            className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs lg:grid-cols-12"
+            className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-6 lg:grid-cols-12"
           >
             <div className="flex flex-row items-center gap-2.5 lg:col-span-3 lg:flex-col lg:items-start lg:gap-1.5">
               <span className="font-mono text-xs font-semibold text-slate-900">

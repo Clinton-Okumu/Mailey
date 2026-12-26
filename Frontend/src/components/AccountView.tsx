@@ -224,7 +224,7 @@ export function AccountView({
       {/* Page header + Discard / Save changes */}
       <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-6 sm:flex-row sm:items-end">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-slate-900">
+          <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
             Personal account
           </h2>
           <p className="mt-1 max-w-xl text-sm text-slate-500">
@@ -233,7 +233,7 @@ export function AccountView({
           </p>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             disabled={!isDirty || saving}
@@ -280,7 +280,7 @@ export function AccountView({
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs lg:col-span-8">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-6 lg:col-span-8">
           <div className="flex items-center gap-4">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-sm font-bold text-white">
               {initials}
@@ -378,7 +378,7 @@ export function AccountView({
         </div>
 
         <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white shadow-2xs lg:col-span-8">
-          <div className="p-5">
+          <div className="p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-semibold text-slate-900">
@@ -469,7 +469,7 @@ export function AccountView({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
             <div>
               <p className="text-sm font-semibold text-slate-900">
                 Current session
@@ -501,7 +501,7 @@ export function AccountView({
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs lg:col-span-8">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-6 lg:col-span-8">
           <label
             htmlFor="account-timezone"
             className="block text-xs font-medium text-slate-700"
@@ -544,7 +544,7 @@ export function AccountView({
             return (
               <div
                 key={item.key}
-                className="flex items-center justify-between gap-4 px-6 py-4"
+                className="flex items-center justify-between gap-4 px-4 py-4 sm:px-6"
               >
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-slate-900">
@@ -579,7 +579,7 @@ export function AccountView({
             )
           })}
 
-          <div className="bg-slate-50/70 px-6 py-4 text-xs leading-relaxed text-slate-500">
+          <div className="bg-slate-50/70 px-4 py-4 text-xs leading-relaxed text-slate-500 sm:px-6">
             <p className="font-semibold text-slate-800">Always sent</p>
             <p className="mt-1">
               These keep your account and forms working, so they can&apos;t be
@@ -614,7 +614,7 @@ export function AccountView({
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs lg:col-span-8">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-6 lg:col-span-8">
           <p className="text-xs leading-relaxed text-slate-600">
             Download a JSON file containing your account profile, form access
             keys, stored submissions, and tracked leads.
@@ -640,7 +640,7 @@ export function AccountView({
           </p>
         </div>
 
-        <div className="rounded-2xl border border-red-200 bg-white p-6 shadow-2xs lg:col-span-8">
+        <div className="rounded-2xl border border-red-200 bg-white p-4 shadow-2xs sm:p-6 lg:col-span-8">
           <p className="text-xs leading-relaxed text-slate-600">
             This permanently deletes your profile, all{' '}
             <code className="font-mono">ml_live_</code> form endpoints,

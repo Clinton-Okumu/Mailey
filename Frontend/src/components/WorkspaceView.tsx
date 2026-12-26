@@ -117,7 +117,7 @@ export function WorkspaceView({
     <div className="w-full space-y-6">
       {/* Workspace header */}
       <div>
-        <h2 className="text-2xl font-bold tracking-tight text-slate-900">
+        <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
           {workspaceName}
         </h2>
         <p className="mt-1 text-sm text-slate-500">
@@ -167,7 +167,7 @@ export function WorkspaceView({
       {tab === 'plan' && (
         <div className="space-y-6">
           {/* Plan selector card */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-6">
             <div>
               <h3 className="text-lg font-bold tracking-tight text-slate-900">
                 Your Mailey plan
@@ -301,7 +301,7 @@ export function WorkspaceView({
                 type="button"
                 disabled={activePlanObj.id !== 'free'}
                 onClick={onOpenForms}
-                className="shrink-0 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 sm:text-sm"
+                className="w-full shrink-0 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 sm:w-auto sm:text-sm"
               >
                 {activePlanObj.id === 'free'
                   ? 'Manage your forms'
@@ -311,7 +311,7 @@ export function WorkspaceView({
           </section>
 
           {/* This period's usage card */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-6">
             <h3 className="text-sm font-bold text-slate-900">
               This period&apos;s usage
             </h3>
@@ -388,7 +388,7 @@ export function WorkspaceView({
 
       {tab === 'billing' && (
         <div className="space-y-5">
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-6">
             <h3 className="text-base font-bold text-slate-900">Billing</h3>
             <p className="mt-1 text-xs text-slate-500">
               Manage your payment method and download past invoices.
@@ -413,7 +413,7 @@ export function WorkspaceView({
             </div>
           </section>
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-6">
             <h4 className="text-sm font-bold text-slate-900">Invoices</h4>
             <p className="mt-4 text-xs text-slate-500">No invoices yet.</p>
           </section>
@@ -421,7 +421,7 @@ export function WorkspaceView({
       )}
 
       {tab === 'ai-credits' && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-base font-bold text-slate-900">AI credits</h3>
@@ -465,7 +465,7 @@ export function WorkspaceView({
 
       {tab === 'custom-domain' && (
         <div className="space-y-5">
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-bold text-slate-900">
@@ -485,7 +485,7 @@ export function WorkspaceView({
             </div>
           </section>
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
@@ -527,7 +527,7 @@ export function WorkspaceView({
       )}
 
       {tab === 'emails' && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-6">
           <h3 className="text-base font-bold text-slate-900">
             Verified recipient emails
           </h3>
@@ -570,7 +570,7 @@ export function WorkspaceView({
       )}
 
       {tab === 'team' && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-base font-bold text-slate-900">Team</h3>
@@ -599,7 +599,7 @@ export function WorkspaceView({
       )}
 
       {tab === 'zapier' && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-base font-bold text-slate-900">

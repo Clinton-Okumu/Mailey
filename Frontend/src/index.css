@@ -53,12 +53,6 @@
   color-scheme: light;
 }
 
-@media (pointer: coarse) {
-  :root {
-    --target-size: 44px;
-  }
-}
-
 /* Code snippets stay on a dark surface in both color schemes. */
 .code-surface {
   color-scheme: dark;
@@ -136,6 +130,31 @@ input.mailey-input:-webkit-autofill:focus {
 }
 
 /* Size targets for the input method. */
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
+
+  /* Prevents iOS Safari from auto-zooming form controls on focus. */
+  input:not([type="checkbox"], [type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+img,
+svg,
+video,
+canvas {
+  max-width: 100%;
+}
+
+button,
+[role="button"],
+nav a {
+  touch-action: manipulation;
+}
 :where(button, select, textarea, input:not([type="checkbox"], [type="radio"]), [role="button"], nav a) {
   min-block-size: var(--target-size);
   min-inline-size: var(--target-size);

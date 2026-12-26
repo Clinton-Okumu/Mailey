@@ -113,7 +113,7 @@ export function LeadDetailModal({
                 {lead.source_host}
               </span>
             )}
-            <span className="ml-auto text-right text-[11px] text-slate-400">
+            <span className="w-full text-left text-[11px] text-slate-400 sm:ml-auto sm:w-auto sm:text-right">
               <span className="block">
                 Submitted {formatFullTime(lead.submission_created_at ?? lead.created_at)}
               </span>

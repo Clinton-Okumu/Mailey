@@ -125,11 +125,11 @@ export function InboxSplitView({
         }`}
       >
         {/* Tabs + Export + Refresh */}
-        <div className="flex items-center justify-between border-b border-slate-200 px-3">
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-3">
           <div
             role="group"
             aria-label="Submission folders"
-            className="flex items-center gap-1"
+            className="flex min-w-0 items-center gap-1 overflow-x-auto"
           >
             {(
               [
@@ -145,7 +145,7 @@ export function InboxSplitView({
                   type="button"
                   aria-pressed={isCurrent}
                   onClick={() => handleTabChange(item.id)}
-                  className={`relative flex items-center gap-1.5 px-2.5 py-3 text-xs font-semibold transition ${
+                  className={`relative flex shrink-0 items-center gap-1.5 px-2.5 py-3 text-xs font-semibold transition ${
                     isCurrent
                       ? 'text-slate-900'
                       : 'text-slate-500 hover:text-slate-800'
@@ -219,8 +219,8 @@ export function InboxSplitView({
         </div>
 
         {/* Form selector pill */}
-        <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-2.5">
-          <div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2.5">
+          <div className="min-w-0">
             <label htmlFor="inbox-form-filter" className="visually-hidden">
               Filter by form
             </label>
@@ -228,7 +228,7 @@ export function InboxSplitView({
               id="inbox-form-filter"
               value={selectedFormFilter}
               onChange={(e) => handleFormFilterChange(e.target.value)}
-              className="rounded-full bg-slate-900 px-3 py-1 text-xs font-semibold text-white"
+              className="max-w-[65vw] rounded-full bg-slate-900 px-3 py-1 text-xs font-semibold text-white sm:max-w-xs"
             >
               <option value="all">All forms</option>
               {keys.map((k) => (
@@ -379,7 +379,7 @@ export function InboxSplitView({
             <p className="text-sm text-slate-500">Pick a submission.</p>
           </div>
         ) : (
-          <div className="flex flex-1 flex-col p-6">
+          <div className="flex flex-1 flex-col p-4 sm:p-6">
             <button
               type="button"
               onClick={() => setSelectedId(null)}
@@ -403,7 +403,7 @@ export function InboxSplitView({
             <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-5">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-lg font-bold text-slate-900">
+                  <h3 className="text-base font-bold break-words text-slate-900 sm:text-lg">
                     {selectedSub.subject || `Submission from ${selectedSub.form_label}`}
                   </h3>
                   {selectedSub.ai_intent_tag && (
@@ -483,7 +483,7 @@ export function InboxSplitView({
             </div>
 
             {/* Submitted fields */}
-            <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+            <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">
               <dl className="divide-y divide-slate-100">
                 {orderedSubmissionFields(selectedSub.fields).map(
                   (field) => (
@@ -505,7 +505,7 @@ export function InboxSplitView({
 
             {/* AI Suggested Reply Draft */}
             {selectedSub.ai_reply_draft && (
-              <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+              <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                     Suggested Reply Draft

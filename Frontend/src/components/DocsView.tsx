@@ -1326,7 +1326,7 @@ curl -X DELETE "${API_BASE_URL}/api/v1/api-tokens/<token-id>" \
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
               Mailey Documentation
             </p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+            <h1 className="mt-1 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
               Guides, references, and examples
             </h1>
             <p className="mt-1 max-w-2xl text-sm text-slate-500">
@@ -1392,24 +1392,32 @@ curl -X DELETE "${API_BASE_URL}/api/v1/api-tokens/<token-id>" \
             </div>
 
             {/* Mobile page jump */}
-            <label className="block lg:hidden">
-              <span className="visually-hidden">Go to documentation page</span>
-              <select
-                value={activePage.id}
-                onChange={(e) => goToPage(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-slate-900"
-              >
-                {SECTIONS.map((group) => (
-                  <optgroup key={group.section} label={group.section}>
-                    {group.pages.map((page) => (
-                      <option key={page.id} value={page.id}>
-                        {page.title}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
+            {filteredSections.length > 0 ? (
+              <label className="block lg:hidden">
+                <span className="visually-hidden">
+                  Go to documentation page
+                </span>
+                <select
+                  value={activePage.id}
+                  onChange={(e) => goToPage(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-slate-900"
+                >
+                  {filteredSections.map((group) => (
+                    <optgroup key={group.section} label={group.section}>
+                      {group.pages.map((page) => (
+                        <option key={page.id} value={page.id}>
+                          {page.title}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <p className="px-2 text-xs text-slate-500 lg:hidden">
+                No pages match “{query}”.
+              </p>
+            )}
 
             <nav
               aria-label="Documentation navigation"
@@ -1456,7 +1464,7 @@ curl -X DELETE "${API_BASE_URL}/api/v1/api-tokens/<token-id>" \
         <article className="min-w-0 flex-1 lg:max-w-3xl">
           <nav
             aria-label="Breadcrumb"
-            className="flex items-center gap-1.5 text-[11px] font-medium text-slate-400"
+            className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-slate-400"
           >
             <span>Docs</span>
             <span>/</span>
@@ -1466,7 +1474,7 @@ curl -X DELETE "${API_BASE_URL}/api/v1/api-tokens/<token-id>" \
           </nav>
 
           <header className="mt-2">
-            <h1 className="text-3xl font-bold tracking-tight text-slate-900">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
               {activePage.title}
             </h1>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-500">

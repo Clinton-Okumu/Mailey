@@ -72,22 +72,27 @@ export function ModalDialog({
       aria-modal="true"
       aria-labelledby={titleId}
       onClose={onClose}
-      className={`ModalDialog m-auto max-h-[min(88dvh,calc(100dvh-2rem))] w-[calc(100%-2rem)] overflow-y-auto overscroll-contain ${maxWidthClass} rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl`}
+      className={`ModalDialog m-auto max-h-[min(90dvh,calc(100dvh-1.5rem))] w-[calc(100%-1.5rem)] overflow-y-auto overscroll-contain sm:max-h-[min(88dvh,calc(100dvh-2rem))] sm:w-[calc(100%-2rem)] ${maxWidthClass} rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl`}
     >
-      <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-4">
-        <div>
-          <h2 id={titleId} className="text-lg font-semibold text-slate-900">
+      <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-3.5 sm:gap-4 sm:px-6 sm:py-4">
+        <div className="min-w-0">
+          <h2
+            id={titleId}
+            className="text-base font-semibold text-slate-900 sm:text-lg"
+          >
             {title}
           </h2>
           {description && (
-            <p className="mt-1 text-sm text-slate-500">{description}</p>
+            <p className="mt-1 text-xs text-slate-500 sm:text-sm">
+              {description}
+            </p>
           )}
         </div>
         <button
           type="button"
           onClick={() => dialogRef.current?.close()}
           aria-label="Close dialog"
-          className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+          className="shrink-0 rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
         >
           <svg
             aria-hidden="true"
@@ -99,7 +104,7 @@ export function ModalDialog({
           </svg>
         </button>
       </div>
-      <div className="px-6 py-5">{children}</div>
+      <div className="px-4 py-4 sm:px-6 sm:py-5">{children}</div>
     </dialog>
   )
 }

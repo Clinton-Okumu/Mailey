@@ -136,7 +136,7 @@ export function AgentAccessView({ keys, onViewPlans }: AgentAccessViewProps) {
     <div className="w-full space-y-8 pb-12">
       {/* Header */}
       <div className="border-b border-slate-200 pb-6">
-        <h2 className="text-2xl font-bold tracking-tight text-slate-900">
+        <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
           Connect and manage agents
         </h2>
         <p className="mt-1 max-w-xl text-sm text-slate-500">
@@ -160,7 +160,7 @@ export function AgentAccessView({ keys, onViewPlans }: AgentAccessViewProps) {
 
         <div className="space-y-4 lg:col-span-8">
           {/* Coding agent prompt card */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h4 className="text-sm font-bold text-slate-900">
@@ -171,13 +171,13 @@ export function AgentAccessView({ keys, onViewPlans }: AgentAccessViewProps) {
                   Windsurf, and Gemini CLI.
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {keys.length > 0 && (
                   <select
                     aria-label="Select form for agent prompt"
                     value={selectedKey?.id ?? ''}
                     onChange={(e) => setSelectedKeyId(e.target.value)}
-                    className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 focus:border-slate-900"
+                    className="max-w-[55vw] rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 focus:border-slate-900 sm:max-w-xs"
                   >
                     {keys.map((k) => (
                       <option key={k.id} value={k.id}>
@@ -202,7 +202,7 @@ export function AgentAccessView({ keys, onViewPlans }: AgentAccessViewProps) {
           </div>
 
           {/* Hosted MCP server */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-6">
             <h4 className="text-sm font-bold text-slate-900">
               Hosted MCP server
             </h4>
@@ -266,7 +266,7 @@ Accept: application/json, text/event-stream
           </ul>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs lg:col-span-8">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-6 lg:col-span-8">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h4 className="text-sm font-bold text-slate-900">Personal API tokens</h4>

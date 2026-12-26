@@ -484,7 +484,7 @@ export function DashboardShell({
 
       {/* Main viewport column: sticky topbar + full-width page content */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-16 w-full items-center justify-between gap-4 border-b border-slate-200 bg-white/95 px-4 backdrop-blur-xs sm:px-6 lg:px-8">
+        <header className="sticky top-0 z-20 flex h-16 w-full items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 backdrop-blur-xs sm:gap-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -512,7 +512,7 @@ export function DashboardShell({
 
             <div className="min-w-0">
               <div className="flex items-baseline gap-2.5">
-                <h1 className="truncate text-base font-bold tracking-tight text-slate-900">
+                <h1 className="truncate text-base font-bold tracking-tight text-slate-900 sm:text-lg">
                   {headerInfo.title}
                 </h1>
                 <p className="hidden truncate text-xs text-slate-500 md:block">
@@ -588,7 +588,7 @@ export function DashboardShell({
           className={
             flush
               ? 'flex w-full flex-1 flex-col'
-              : 'w-full flex-1 px-4 py-6 sm:px-6 lg:px-8'
+              : 'w-full flex-1 px-4 py-5 sm:px-6 sm:py-6 lg:px-8'
           }
         >
           {children}

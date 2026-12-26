@@ -104,7 +104,7 @@ export function FormsView({
     <div className="w-full space-y-6">
       {/* Header count & subtitle */}
       <div>
-        <h2 className="text-2xl font-bold tracking-tight text-slate-900">
+        <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
           {keys.length} {keys.length === 1 ? 'form' : 'forms'}
         </h2>
         <p className="mt-1 max-w-2xl text-sm text-slate-500">
@@ -114,7 +114,7 @@ export function FormsView({
       </div>
 
       {/* 30-day submissions card */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-sm font-bold text-slate-900">
             Submissions, last 30 days
@@ -170,10 +170,10 @@ export function FormsView({
           />
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0">
           <label
             htmlFor="forms-sort"
-            className="text-xs font-medium text-slate-500"
+            className="shrink-0 text-xs font-medium text-slate-500"
           >
             Sort
           </label>
@@ -181,7 +181,7 @@ export function FormsView({
             id="forms-sort"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as SortOption)}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-800 shadow-2xs focus:border-slate-900"
+            className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-800 shadow-2xs focus:border-slate-900 sm:flex-none"
           >
             <option value="recent">Recently created</option>
             <option value="submissions">Most submissions</option>
@@ -221,12 +221,164 @@ export function FormsView({
           )}
         </div>
       ) : (
-        <div
-          role="region"
-          aria-label="Forms list"
-          tabIndex={0}
-          className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-2xs"
-        >
+        <>
+          {/* Mobile card list */}
+          <ul className="space-y-3 md:hidden">
+            {filtered.map((key) => {
+              const isStarred = starredIds.includes(key.id)
+              const statusLabel = !key.is_active
+                ? 'Paused'
+                : key.monthly_count === 0
+                  ? 'No traffic'
+                  : `${key.monthly_count} / ${key.monthly_limit}`
+
+              return (
+                <li
+                  key={key.id}
+                  className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs"
+                >
+                  <div className="flex items-start gap-3">
+                    <button
+                      type="button"
+                      onClick={() => toggleStar(key.id)}
+                      aria-label={
+                        isStarred ? `Unstar ${key.label}` : `Star ${key.label}`
+                      }
+                      aria-pressed={isStarred}
+                      className={`shrink-0 rounded-md p-1 transition hover:bg-slate-200/60 ${
+                        isStarred
+                          ? 'text-slate-900'
+                          : 'text-slate-300 hover:text-slate-500'
+                      }`}
+                    >
+                      <svg
+                        aria-hidden="true"
+                        className="h-4 w-4"
+                        viewBox="0 0 24 24"
+                        fill={isStarred ? 'currentColor' : 'none'}
+                        stroke="currentColor"
+                        strokeWidth="1.75"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                      </svg>
+                    </button>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <a
+                          href={buildDashboardUrl('forms', key.id)}
+                          onClick={(e) => handleFormLinkClick(e, key)}
+                          className="font-semibold break-words text-slate-900 underline-offset-4 hover:underline"
+                        >
+                          {key.label}
+                        </a>
+                        {key.ai_enabled && (
+                          <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                            AI
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-slate-500">
+                        {key.recipient_email}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
+                        !key.is_active
+                          ? 'bg-slate-100 text-slate-500'
+                          : key.monthly_count === 0
+                            ? 'bg-slate-100 text-slate-600'
+                            : 'bg-emerald-50 text-emerald-700'
+                      }`}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          !key.is_active
+                            ? 'bg-slate-400'
+                            : key.monthly_count === 0
+                              ? 'bg-slate-400'
+                              : 'bg-emerald-500'
+                        }`}
+                      />
+                      {statusLabel}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                    <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-700">
+                      {key.public_key}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => void copyKey(key)}
+                      aria-label={`Copy ${key.label} access key`}
+                      className="shrink-0 rounded-md p-1 text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-800"
+                    >
+                      {copiedId === key.id ? (
+                        <span
+                          role="status"
+                          aria-live="polite"
+                          className="text-[11px] font-semibold text-emerald-700"
+                        >
+                          Copied
+                        </span>
+                      ) : (
+                        <svg
+                          aria-hidden="true"
+                          className="h-4 w-4"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.75"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <rect
+                            width="14"
+                            height="14"
+                            x="8"
+                            y="8"
+                            rx="2"
+                            ry="2"
+                          />
+                          <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                        </svg>
+                      )}
+                    </button>
+                  </div>
+
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onOpenSnippet(key)}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+                    >
+                      Snippet
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteForm(key)}
+                      className="rounded-lg border border-red-200 bg-white px-2.5 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+
+          {/* Desktop table */}
+          <div
+            role="region"
+            aria-label="Forms list"
+            tabIndex={0}
+            className="hidden overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-2xs md:block"
+          >
           <table className="w-full min-w-[640px] border-collapse text-left">
             <caption className="visually-hidden">
               Forms with access keys, status, and actions
@@ -395,7 +547,8 @@ export function FormsView({
               })}
             </tbody>
           </table>
-        </div>
+          </div>
+        </>
       )}
     </div>
   )

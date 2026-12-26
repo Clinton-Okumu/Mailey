@@ -338,27 +338,27 @@ export function AuthView({
   }, [isRegister, renderedTheme])
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 pt-16 pb-10 sm:px-6">
-      <div className="absolute top-4 right-4 z-20 sm:top-6 sm:right-6">
+    <div className="relative flex min-h-screen flex-col items-center justify-center bg-slate-50 px-3 pt-14 pb-8 sm:px-6 sm:pt-16 sm:pb-10">
+      <div className="absolute top-3 right-3 z-20 sm:top-6 sm:right-6">
         <ThemeToggle variant="floating" />
       </div>
 
-      <div className="relative w-full max-w-5xl overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-2xl">
+      <div className="relative w-full max-w-5xl overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xl sm:rounded-3xl">
         <div className="grid grid-cols-1 lg:grid-cols-12">
           {/* Primary auth form (first on mobile so keyboards never obstruct the submit button) */}
-          <div className="p-6 sm:p-8 lg:col-span-7 lg:p-10">
-            <div className="mb-7 flex items-start gap-4">
-              <MaileyLogo className="h-12 w-12 shrink-0 shadow-xs" />
-              <div>
+          <div className="p-5 sm:p-8 lg:col-span-7 lg:p-10">
+            <div className="mb-6 flex items-start gap-3.5 sm:mb-7 sm:gap-4">
+              <MaileyLogo className="h-11 w-11 shrink-0 shadow-xs sm:h-12 sm:w-12" />
+              <div className="min-w-0">
                 <p className="text-[11px] font-semibold tracking-[0.18em] text-slate-400 uppercase">
                   Mailey
                 </p>
-                <h1 className="mt-0.5 text-2xl leading-tight font-bold tracking-tight text-slate-900 sm:text-[1.7rem]">
+                <h1 className="mt-0.5 text-xl leading-tight font-bold tracking-tight text-slate-900 sm:text-[1.7rem]">
                   {isRegister
                     ? 'Start catching every inquiry'
                     : 'Welcome back to Mailey'}
                 </h1>
-                <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-500 sm:text-sm">
                   {isRegister
                     ? 'Create your account and go live in about two minutes.'
                     : 'Sign in to check your forms, inbox, and leads.'}
@@ -369,7 +369,7 @@ export function AuthView({
             <div
               role="group"
               aria-label="Authentication mode"
-              className="mb-6 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1"
+              className="mb-5 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 sm:mb-6"
             >
               <button
                 type="button"

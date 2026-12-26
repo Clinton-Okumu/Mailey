@@ -117,7 +117,7 @@ export function QuickFindModal({
         <div
           ref={resultsRef}
           onKeyDown={handleResultsKeyDown}
-          className="max-h-72 space-y-4 overflow-y-auto pr-1"
+          className="max-h-[55dvh] space-y-4 overflow-y-auto pr-1 sm:max-h-72"
         >
           {showCreate && (
             <div>
@@ -152,12 +152,14 @@ export function QuickFindModal({
                       closeAndReset()
                       onNavigate(item.id)
                     }}
-                    className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left transition hover:bg-slate-100"
+                    className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition hover:bg-slate-100"
                   >
-                    <span className="text-sm font-medium text-slate-900">
+                    <span className="truncate text-sm font-medium text-slate-900">
                       {item.label}
                     </span>
-                    <span className="text-xs text-slate-500">{item.hint}</span>
+                    <span className="hidden shrink-0 text-xs text-slate-500 sm:inline">
+                      {item.hint}
+                    </span>
                   </button>
                 ))}
               </div>

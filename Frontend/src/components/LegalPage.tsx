@@ -582,12 +582,12 @@ export function LegalPage({ kind }: { kind: LegalKind }) {
             </nav>
           </aside>
 
-          <article className="min-w-0 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-10">
+          <article className="min-w-0 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-10">
             <div className="border-b border-slate-100 pb-8">
               <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[10px] font-semibold tracking-[0.14em] text-slate-500 uppercase">
                 Legal · {isTerms ? 'Terms' : 'Privacy'}
               </span>
-              <h1 className="mt-4 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+              <h1 className="mt-4 text-2xl font-bold tracking-tight text-slate-900 sm:text-4xl">
                 {copy.title}
               </h1>
               <p className="mt-2 text-xs text-slate-400">
