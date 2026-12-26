@@ -1,7 +1,11 @@
 # Mailey keepalive Worker
 
-Pings `https://api.mailey-mail.co.ke/healthz` every 5 minutes so the Orkestr
-Starter backend never hits its 30-minute idle sleep.
+Pings `https://mailey.orkestr.run/` every 5 minutes so the Orkestr Starter
+backend never hits its 30-minute idle sleep or relies on a manual wake.
+
+Using the `mailey.orkestr.run` hostname (not the custom domain) ensures a
+sleeping app is actually woken by the request; the custom domain can return
+an Orkestr 404 while asleep.
 
 ## Deploy with Wrangler
 
