@@ -781,8 +781,8 @@ export function AuthView({
             </form>
           </div>
 
-          {/* Right-hand value-prop panel (stacks below form on mobile) */}
-          <aside className="auth-brand-panel relative flex flex-col justify-between overflow-hidden border-t p-7 text-slate-100 sm:p-9 lg:col-span-5 lg:border-t-0 lg:border-l">
+          {/* Right-hand value-prop panel (desktop only; phones go straight to the form) */}
+          <aside className="auth-brand-panel relative hidden flex-col justify-between overflow-hidden border-t p-7 text-slate-100 sm:p-9 lg:col-span-5 lg:flex lg:border-t-0 lg:border-l">
             <div className="relative">
               <h2 className="text-2xl leading-tight font-bold tracking-tight text-white sm:text-3xl">
                 Less plumbing.
