@@ -1,0 +1,34 @@
+# Mailey Dashboard & Docs
+
+> Mailey is a free form-to-email backend for static websites and modern web apps. Point an HTML form or `fetch()` call at `POST https://api.mailey-mail.co.ke/submit` with a public `ml_live_...` access key and submissions are validated, spam-filtered, stored in your dashboard Inbox/Leads, and delivered as clean emails.
+
+## Canonical pages
+
+- Dashboard / sign in: https://app.mailey-mail.co.ke/
+- Documentation: https://app.mailey-mail.co.ke/docs
+- Terms: https://app.mailey-mail.co.ke/terms
+- Privacy: https://app.mailey-mail.co.ke/privacy
+- Marketing site & full LLM guide: https://mailey-mail.co.ke/
+- Marketing LLM guide: https://mailey-mail.co.ke/llms.txt
+- Sitemap: https://app.mailey-mail.co.ke/sitemap.xml
+
+## API & AI agents
+
+- Submit endpoint: `POST https://api.mailey-mail.co.ke/submit`
+- Health check: `GET https://api.mailey-mail.co.ke/healthz`
+- Hosted MCP server (Streamable HTTP, JSON-RPC 2.0): `POST https://api.mailey-mail.co.ke/mcp`
+- MCP auth: `Authorization: Bearer <api-token>` (create a scoped `ml_tok_...` token in Agent access → API tokens)
+- Token scopes: `read` < `write` < `manage`; destructive tools require `manage` and `confirm_destructive=true`.
+- Magic form fields: `accessKey`, `subject`, `redirectTo`, `replyTo` / `email`, `_gotcha` / honeypot.
+- Request bodies are capped at 128 KB; responses are JSON with `Accept: application/json` or a 302 redirect for browser form posts.
+
+## Dashboard features
+
+- **Inbox** — stored submissions (Inbox/Spam/All), read state, AI tags, reply drafts, CSV export.
+- **Leads** — pipeline stages (`new`, `contacted`, `qualified`, `won`, `lost`), notes, follow-ups, CSV export.
+- **Forms** — create endpoints, rotate `ml_live_...` keys, set allowed domains, AI spam triage, pause forms, and copy snippets for HTML, React, Next.js, Vue, Nuxt, Svelte, Astro, and more.
+- **Agent access** — per-form onboarding prompts and scoped API tokens for MCP clients and agents.
+
+## Free plan
+
+250 submissions per form per 30-day period, unlimited forms, built-in honeypot/domain-lock/rate-limit protection, dashboard Inbox and Leads, and optional AI triage (fail-open 1.5s timeout).

@@ -4,6 +4,7 @@ import { Dashboard } from './components/Dashboard'
 import { PublicDocsPage } from './components/PublicDocsPage'
 import { LoadingSpinner } from './components/Spinner'
 import { api, type User } from './lib/api'
+import { setSeo } from './lib/seo'
 
 const DOCS_PATH = window.location.pathname.replace(/\/+$/, '').endsWith('/docs')
 const DOCS_QUERY =
@@ -100,9 +101,68 @@ export function App() {
   }
 
   useEffect(() => {
-    if (DOCS_PATH || (DOCS_QUERY && !user && !checkingSession)) {
-      document.title = 'Documentation — Mailey'
+    const docsSeo = () => {
+      const description =
+        'Mailey documentation: connect HTML forms, install snippets for React, Next.js, Astro, Vue and Svelte, use magic fields, understand HTTP responses, AI spam triage, leads, and the hosted MCP server.'
+      setSeo({
+        title: 'Documentation — Mailey',
+        description,
+        path: '/docs',
+        robots:
+          'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+        ogType: 'article',
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@type': 'TechArticle',
+          headline: 'Mailey Documentation',
+          description,
+          url: 'https://app.mailey-mail.co.ke/docs',
+          inLanguage: 'en',
+          publisher: {
+            '@type': 'Organization',
+            name: 'Mailey',
+            url: 'https://mailey-mail.co.ke/',
+          },
+        },
+      })
     }
+
+    if (DOCS_PATH || (DOCS_QUERY && !user && !checkingSession)) {
+      docsSeo()
+      return
+    }
+    if (checkingSession) return
+
+    if (user) {
+      setSeo({ robots: 'noindex, nofollow', jsonLd: null })
+      return
+    }
+
+    const description =
+      'Sign in to Mailey to manage form endpoints, view submissions in your Inbox, track leads, configure domain locking, and connect AI coding agents via the hosted MCP server.'
+    setSeo({
+      title: 'Mailey — Form Backend Dashboard, Inbox & Leads',
+      description,
+      path: '/',
+      robots:
+        'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+      ogType: 'website',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'WebApplication',
+        name: 'Mailey Dashboard',
+        url: 'https://app.mailey-mail.co.ke/',
+        description,
+        applicationCategory: 'DeveloperApplication',
+        operatingSystem: 'Web',
+        browserRequirements: 'Requires JavaScript.',
+        publisher: {
+          '@type': 'Organization',
+          name: 'Mailey',
+          url: 'https://mailey-mail.co.ke/',
+        },
+      },
+    })
   }, [user, checkingSession])
 
   if (DOCS_PATH) {

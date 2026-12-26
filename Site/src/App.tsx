@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { applyRouteSeo } from './lib/seo'
 import './App.css'
 import { SiteHeader } from './components/SiteHeader'
 import { SiteFooter } from './components/SiteFooter'
@@ -38,6 +39,7 @@ function App() {
 
   useEffect(() => {
     applyLocationScroll()
+    applyRouteSeo(path)
   }, [path, search, hash])
 
   if (path === '/features') {

@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
+import { setSeo } from '../lib/seo'
 import { MaileyLogo } from './MaileyLogo'
 import { ThemeToggle } from './ThemeToggle'
 
@@ -537,8 +538,32 @@ export function LegalPage({ kind }: { kind: LegalKind }) {
   const isTerms = kind === 'terms'
 
   useEffect(() => {
-    document.title = `${copy.title} — Mailey`
-  }, [copy.title])
+    const description =
+      kind === 'terms'
+        ? 'Read the Mailey Terms of Service covering acceptable use, accounts, forms, submissions, data, and liability.'
+        : 'Read how Mailey collects, uses, stores, and protects your account data, form submissions, and leads.'
+    setSeo({
+      title: `${copy.title} — Mailey`,
+      description,
+      path: `/${kind}`,
+      robots:
+        'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+      ogType: 'article',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'WebPage',
+        name: copy.title,
+        description,
+        url: `https://app.mailey-mail.co.ke/${kind}`,
+        inLanguage: 'en',
+        publisher: {
+          '@type': 'Organization',
+          name: 'Mailey',
+          url: 'https://mailey-mail.co.ke/',
+        },
+      },
+    })
+  }, [copy.title, kind])
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">

@@ -8,6 +8,18 @@
 > Inbox and Leads pipeline. Dashboard test emails are marked `[TEST]` and
 > are not stored. No file attachments are stored.
 
+## Canonical pages
+
+- Home / overview: https://mailey-mail.co.ke/
+- Features: https://mailey-mail.co.ke/features
+- Pricing: https://mailey-mail.co.ke/pricing
+- Contact: https://mailey-mail.co.ke/contact
+- Documentation: https://app.mailey-mail.co.ke/docs
+- MCP server: https://api.mailey-mail.co.ke/mcp
+- Terms: https://app.mailey-mail.co.ke/terms
+- Privacy: https://app.mailey-mail.co.ke/privacy
+- Sitemap: https://mailey-mail.co.ke/sitemap.xml
+
 ## Quick start
 
 Create a form in the Mailey dashboard to get a public access key, then:
