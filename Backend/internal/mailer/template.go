@@ -289,6 +289,62 @@ var verifyEmailTmpl = template.Must(template.New("verify").Parse(`<!DOCTYPE html
 </body>
 </html>`))
 
+var passwordResetEmailTmpl = template.Must(template.New("passwordReset").Parse(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reset your Mailey password</title>
+</head>
+<body style="margin:0;padding:32px 12px;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;">
+    <tr>
+      <td style="padding:20px 28px;background:#0f172a;color:#ffffff;">
+        <table role="presentation" cellpadding="0" cellspacing="0">
+          <tr>
+            <td style="padding-right:10px;vertical-align:middle;"><img src="cid:{{.LogoCID}}" width="32" height="32" alt="Mailey" style="display:block;width:32px;height:32px;border:0;border-radius:8px;"></td>
+            <td style="vertical-align:middle;font-size:16px;font-weight:700;letter-spacing:-0.01em;color:#ffffff;">Mailey</td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:28px;">
+        <h1 style="margin:0 0 10px;font-size:20px;line-height:1.3;color:#0f172a;">Reset your password</h1>
+        <p style="margin:0 0 24px;font-size:14px;line-height:1.6;color:#475569;">
+          We received a request to reset the password for your Mailey account. Click the button below to choose a new password. This link expires in 1 hour.
+        </p>
+        <a href="{{.ResetURL}}" style="display:inline-block;background:#0f172a;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:10px;font-size:14px;font-weight:600;">Reset password</a>
+        <p style="margin:24px 0 6px;font-size:12px;color:#64748b;">
+          Or paste this link into your browser:
+        </p>
+        <p style="margin:0;font-size:12px;color:#334155;word-break:break-all;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;">
+          {{.ResetURL}}
+        </p>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:16px 28px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:12px;line-height:1.5;color:#64748b;">
+        If you did not request a password reset, you can safely ignore this email. Your password will not change.
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`))
+
+// RenderPasswordResetEmail renders the account password reset email.
+func RenderPasswordResetEmail(resetURL string) (string, string, error) {
+	var buf bytes.Buffer
+	if err := passwordResetEmailTmpl.Execute(&buf, struct {
+		ResetURL string
+		LogoCID  string
+	}{ResetURL: resetURL, LogoCID: LogoContentID}); err != nil {
+		return "", "", err
+	}
+	text := "Reset your Mailey password by opening this link (expires in 1 hour):\n\n" + resetURL + "\n\nIf you did not request a password reset, you can safely ignore this email. Your password will not change.\n"
+	return buf.String(), text, nil
+}
+
 // RenderVerificationEmail renders the account verification email.
 func RenderVerificationEmail(verifyURL string) (string, string, error) {
 	var buf bytes.Buffer

@@ -10,9 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Clinton-Okumu/Mailey/Backend/internal/mailer"
 	"github.com/Clinton-Okumu/Mailey/Backend/internal/middleware"
 	"github.com/Clinton-Okumu/Mailey/Backend/internal/store"
 	"github.com/Clinton-Okumu/Mailey/Backend/internal/tokens"
+	"golang.org/x/crypto/bcrypt"
 )
 
 type mockUserStore struct {
@@ -21,6 +23,8 @@ type mockUserStore struct {
 	updatedToken       string
 	updatedExpiry      time.Time
 	createdAccountType string
+	resetTokenHash     string
+	resetExpiry        time.Time
 }
 
 func (m *mockUserStore) CreateUser(_ context.Context, email, hash, tok string, _ *string, accountType string) (*store.User, error) {
@@ -109,6 +113,30 @@ func (m *mockUserStore) UpdateVerificationToken(_ context.Context, _, token stri
 	m.user.VerificationTokenExpiresAt = &expiresAt
 	m.user.VerificationSentAt = &now
 	return nil
+}
+func (m *mockUserStore) SetPasswordResetToken(_ context.Context, userID, tokenHash string, expiresAt time.Time) error {
+	if m.user == nil || m.user.ID != userID {
+		return store.ErrNotFound
+	}
+	m.resetTokenHash = tokenHash
+	m.resetExpiry = expiresAt
+	now := time.Now().UTC()
+	m.user.PasswordResetSentAt = &now
+	return nil
+}
+func (m *mockUserStore) ResetPasswordWithToken(_ context.Context, tokenHash, newHash string) (*store.User, error) {
+	if m.user == nil || m.resetTokenHash == "" || m.resetTokenHash != tokenHash {
+		return nil, store.ErrNotFound
+	}
+	if m.resetExpiry.IsZero() || time.Now().UTC().After(m.resetExpiry) {
+		return nil, store.ErrPasswordResetExpired
+	}
+	m.user.PasswordHash = newHash
+	m.user.HasPassword = true
+	m.user.TokenVersion++
+	m.user.PasswordResetSentAt = nil
+	m.resetTokenHash = ""
+	return m.user, nil
 }
 func (m *mockUserStore) UpdateProfile(context.Context, string, store.ProfileUpdate) (*store.User, error) {
 	return m.user, nil
@@ -271,6 +299,153 @@ func TestRegisterValidatesAndStoresAccountType(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestForgotPasswordSendsResetEmailAndShowsGenericResponses(t *testing.T) {
+	newHandler := func(us *mockUserStore, mp *mockMailer) *AuthHandler {
+		return NewAuthHandler(us, nil, nil, nil, mp, []byte("test-secret"), "http://localhost:8080", "http://localhost:5173", false, discardLogger())
+	}
+	postForgot := func(h *AuthHandler, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/forgot-password", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.HandleForgotPassword(rec, req)
+		return rec
+	}
+
+	t.Run("sends reset link only within cooldown", func(t *testing.T) {
+		us := &mockUserStore{user: &store.User{ID: "user-1", Email: "dev@example.com", PasswordHash: "$2a$10$hash", HasPassword: true, Plan: "free"}}
+		mp := &mockMailer{}
+		h := newHandler(us, mp)
+
+		rec := postForgot(h, `{"email":" Dev@Example.com "}`)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), "If an account exists") {
+			t.Fatalf("expected generic message, got %s", rec.Body.String())
+		}
+		if len(mp.sent) != 1 {
+			t.Fatalf("expected 1 reset email, got %d", len(mp.sent))
+		}
+		msg := mp.sent[0]
+		if msg.To != "dev@example.com" || msg.Subject != "Reset your Mailey password" {
+			t.Fatalf("unexpected reset email: %+v", msg)
+		}
+		if !strings.Contains(msg.HTML, "cid:"+mailer.LogoContentID) || !strings.Contains(msg.Text, "http://localhost:5173/?reset_token=") {
+			t.Fatalf("reset email missing logo or reset URL: %+v", msg)
+		}
+		idx := strings.Index(msg.Text, "?reset_token=")
+		rest := msg.Text[idx+len("?reset_token="):]
+		token := strings.Fields(rest)[0]
+		if token == "" || us.resetTokenHash != hashToken(token) {
+			t.Fatalf("expected hashed reset token stored, got hash %q for token %q", us.resetTokenHash, token)
+		}
+		if expiry := time.Until(us.resetExpiry); expiry < 55*time.Minute || expiry > 65*time.Minute {
+			t.Fatalf("expected ~1h expiry, got %v", expiry)
+		}
+
+		rec2 := postForgot(h, `{"email":"dev@example.com"}`)
+		if rec2.Code != http.StatusOK {
+			t.Fatalf("expected 200 during cooldown, got %d", rec2.Code)
+		}
+		if len(mp.sent) != 1 {
+			t.Fatalf("expected cooldown to suppress duplicate email, got %d", len(mp.sent))
+		}
+	})
+
+	t.Run("unknown email and Google-only account stay generic", func(t *testing.T) {
+		us := &mockUserStore{}
+		mp := &mockMailer{}
+		h := newHandler(us, mp)
+		rec := postForgot(h, `{"email":"missing@example.com"}`)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "If an account exists") {
+			t.Fatalf("expected generic 200 for unknown email, got %d: %s", rec.Code, rec.Body.String())
+		}
+		if len(mp.sent) != 0 {
+			t.Fatalf("expected no email for unknown account")
+		}
+
+		us.user = &store.User{ID: "user-google", Email: "g@example.com", HasGoogle: true, Plan: "free"}
+		rec2 := postForgot(h, `{"email":"g@example.com"}`)
+		if rec2.Code != http.StatusOK || len(mp.sent) != 0 {
+			t.Fatalf("expected generic 200 and no email for Google-only account, got %d sent=%d", rec2.Code, len(mp.sent))
+		}
+	})
+
+	t.Run("rejects invalid email and reports mail failures", func(t *testing.T) {
+		us := &mockUserStore{user: &store.User{ID: "user-1", Email: "dev@example.com", PasswordHash: "$2a$10$hash", HasPassword: true, Plan: "free"}}
+		h := newHandler(us, &mockMailer{})
+		if rec := postForgot(h, `{"email":"not-an-email"}`); rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 for invalid email, got %d", rec.Code)
+		}
+
+		fail := NewAuthHandler(us, nil, nil, nil, &mockMailer{err: errors.New("resend API error (status 401): invalid api key")}, []byte("test-secret"), "http://localhost:8080", "http://localhost:5173", false, discardLogger())
+		rec := postForgot(fail, `{"email":"dev@example.com"}`)
+		if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "RESEND_API_KEY") {
+			t.Fatalf("expected friendly 502 mail error, got %d: %s", rec.Code, rec.Body.String())
+		}
+	})
+}
+
+func TestResetPasswordWithToken(t *testing.T) {
+	newHandler := func(us *mockUserStore) *AuthHandler {
+		return NewAuthHandler(us, nil, nil, nil, &mockMailer{}, []byte("test-secret"), "http://localhost:8080", "http://localhost:5173", false, discardLogger())
+	}
+	postReset := func(h *AuthHandler, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/reset-password", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.HandleResetPassword(rec, req)
+		return rec
+	}
+
+	us := &mockUserStore{user: &store.User{ID: "user-1", Email: "dev@example.com", PasswordHash: "$2a$10$old", HasPassword: true, Plan: "free"}}
+	h := newHandler(us)
+	if err := us.SetPasswordResetToken(context.Background(), "user-1", hashToken("valid-token"), time.Now().UTC().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name     string
+		body     string
+		wantCode int
+	}{
+		{name: "missing token", body: `{"token":"","password":"newpassword123"}`, wantCode: http.StatusBadRequest},
+		{name: "short password", body: `{"token":"valid-token","password":"short"}`, wantCode: http.StatusBadRequest},
+		{name: "wrong token", body: `{"token":"wrong-token","password":"newpassword123"}`, wantCode: http.StatusBadRequest},
+		{name: "valid reset", body: `{"token":"valid-token","password":"newpassword123"}`, wantCode: http.StatusOK},
+		{name: "token reuse", body: `{"token":"valid-token","password":"anotherpassword"}`, wantCode: http.StatusBadRequest},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := postReset(h, tc.body)
+			if rec.Code != tc.wantCode {
+				t.Fatalf("expected %d, got %d: %s", tc.wantCode, rec.Code, rec.Body.String())
+			}
+			if tc.name == "valid reset" {
+				if err := bcrypt.CompareHashAndPassword([]byte(us.user.PasswordHash), []byte("newpassword123")); err != nil {
+					t.Fatalf("expected stored bcrypt hash of new password: %v", err)
+				}
+				if us.user.TokenVersion != 1 {
+					t.Fatalf("expected token version bump, got %d", us.user.TokenVersion)
+				}
+				if rec.Result().Cookies() == nil || len(rec.Result().Cookies()) == 0 {
+					t.Fatalf("expected session cookie after reset")
+				}
+				if !strings.Contains(rec.Body.String(), `"has_password":true`) {
+					t.Fatalf("expected updated user in response: %s", rec.Body.String())
+				}
+			}
+		})
+	}
+
+	expiredStore := &mockUserStore{user: &store.User{ID: "user-2", Email: "expired@example.com", PasswordHash: "$2a$10$old", HasPassword: true, Plan: "free"}}
+	_ = expiredStore.SetPasswordResetToken(context.Background(), "user-2", hashToken("expired-token"), time.Now().UTC().Add(-time.Minute))
+	rec := postReset(newHandler(expiredStore), `{"token":"expired-token","password":"newpassword123"}`)
+	if rec.Code != http.StatusGone || !strings.Contains(rec.Body.String(), "expired") {
+		t.Fatalf("expected 410 expired reset link, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
 

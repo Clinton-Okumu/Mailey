@@ -165,6 +165,9 @@ export function App() {
     })
   }, [user, checkingSession])
 
+  const resetToken =
+    new URLSearchParams(window.location.search).get('reset_token') ?? undefined
+
   if (DOCS_PATH) {
     return <PublicDocsPage />
   }
@@ -182,12 +185,13 @@ export function App() {
     )
   }
 
-  if (!user) {
-    if (DOCS_QUERY) {
+  if (!user || resetToken) {
+    if (DOCS_QUERY && !resetToken) {
       return <PublicDocsPage />
     }
     return (
       <AuthView
+        resetToken={resetToken}
         initialNotice={notice}
         initialError={errorBanner}
         onAuthenticated={(authedUser, authNotice, resendAfter) => {

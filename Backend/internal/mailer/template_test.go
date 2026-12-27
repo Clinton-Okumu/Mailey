@@ -19,6 +19,14 @@ func TestEmailsEmbedLogoInline(t *testing.T) {
 		t.Fatalf("verification email missing logo cid reference")
 	}
 
+	resetHTML, resetText, err := RenderPasswordResetEmail("https://app.example.com/?reset_token=abc")
+	if err != nil {
+		t.Fatalf("render password reset email: %v", err)
+	}
+	if !strings.Contains(resetHTML, "cid:"+LogoContentID) || !strings.Contains(resetHTML, "https://app.example.com/?reset_token=abc") || !strings.Contains(resetText, "expires in 1 hour") {
+		t.Fatalf("password reset email missing logo cid or reset URL")
+	}
+
 	submissionHTML, _, err := RenderSubmissionEmail(SubmissionTemplateData{Subject: "New enquiry"})
 	if err != nil {
 		t.Fatalf("render submission email: %v", err)

@@ -36,6 +36,7 @@ type User struct {
 	VerificationToken          *string    `json:"-"`
 	VerificationTokenExpiresAt *time.Time `json:"-"`
 	VerificationSentAt         *time.Time `json:"-"`
+	PasswordResetSentAt        *time.Time `json:"-"`
 	Plan                       string     `json:"plan"`
 	ReferralSource             *string    `json:"referral_source,omitempty"`
 	AccountType                string     `json:"account_type"`
@@ -64,6 +65,8 @@ type UserStore interface {
 	LinkGoogleSub(ctx context.Context, userID, googleSub string) (*User, error)
 	VerifyEmailByToken(ctx context.Context, token string) (*User, error)
 	UpdateVerificationToken(ctx context.Context, userID, token string, expiresAt time.Time) error
+	SetPasswordResetToken(ctx context.Context, userID, tokenHash string, expiresAt time.Time) error
+	ResetPasswordWithToken(ctx context.Context, tokenHash, newHash string) (*User, error)
 	UpdateProfile(ctx context.Context, userID string, update ProfileUpdate) (*User, error)
 	UpdatePasswordHash(ctx context.Context, userID, newHash string) error
 	GetTokenVersion(ctx context.Context, userID string) (int, error)
@@ -89,6 +92,7 @@ func scanUser(row pgx.Row) (*User, error) {
 		&u.VerificationToken,
 		&u.VerificationTokenExpiresAt,
 		&u.VerificationSentAt,
+		&u.PasswordResetSentAt,
 		&u.Plan,
 		&u.ReferralSource,
 		&u.AccountType,
@@ -117,7 +121,7 @@ func scanUser(row pgx.Row) (*User, error) {
 	return &u, nil
 }
 
-const userSelectCols = `id, email, COALESCE(password_hash, '') AS password_hash, email_verified, verification_token, verification_token_expires_at, verification_sent_at, plan, referral_source, account_type, google_sub, full_name, timezone, email_prefs, created_at, token_version`
+const userSelectCols = `id, email, COALESCE(password_hash, '') AS password_hash, email_verified, verification_token, verification_token_expires_at, verification_sent_at, password_reset_sent_at, plan, referral_source, account_type, google_sub, full_name, timezone, email_prefs, created_at, token_version`
 
 func (s *PostgresUserStore) CreateUser(ctx context.Context, email, passwordHash, verificationToken string, referralSource *string, accountType string) (*User, error) {
 	if accountType == "" {
@@ -248,6 +252,58 @@ func (s *PostgresUserStore) UpdateVerificationToken(ctx context.Context, userID,
 		return ErrNotFound
 	}
 	return nil
+}
+
+func (s *PostgresUserStore) SetPasswordResetToken(ctx context.Context, userID, tokenHash string, expiresAt time.Time) error {
+	tag, err := s.db.Exec(
+		ctx,
+		`UPDATE users
+		 SET password_reset_token_hash = $2,
+		     password_reset_token_expires_at = $3,
+		     password_reset_sent_at = now()
+		 WHERE id = $1`,
+		userID, tokenHash, expiresAt,
+	)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *PostgresUserStore) ResetPasswordWithToken(ctx context.Context, tokenHash, newHash string) (*User, error) {
+	var expiresAt *time.Time
+	err := s.db.QueryRow(
+		ctx,
+		`SELECT password_reset_token_expires_at FROM users WHERE password_reset_token_hash = $1`,
+		tokenHash,
+	).Scan(&expiresAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if expiresAt == nil || time.Now().UTC().After(*expiresAt) {
+		return nil, ErrPasswordResetExpired
+	}
+
+	query := `
+		UPDATE users
+		SET password_hash = $2,
+		    password_reset_token_hash = NULL,
+		    password_reset_token_expires_at = NULL,
+		    password_reset_sent_at = NULL,
+		    token_version = token_version + 1
+		WHERE password_reset_token_hash = $1
+		RETURNING ` + userSelectCols
+	u, err := scanUser(s.db.QueryRow(ctx, query, tokenHash, newHash))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return u, err
 }
 
 func (s *PostgresUserStore) UpdateProfile(ctx context.Context, userID string, update ProfileUpdate) (*User, error) {

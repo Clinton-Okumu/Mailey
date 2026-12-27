@@ -249,6 +249,24 @@ export const api = {
       }),
     }),
 
+  forgotPassword: (email: string) =>
+    request<{ success: true; message: string }>(
+      '/api/v1/auth/forgot-password',
+      {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      },
+    ),
+
+  resetPassword: (token: string, password: string) =>
+    request<{ success: true; user: User; message?: string }>(
+      '/api/v1/auth/reset-password',
+      {
+        method: 'POST',
+        body: JSON.stringify({ token, password }),
+      },
+    ),
+
   logout: () =>
     request<{ success: true }>('/api/v1/auth/logout', { method: 'POST' }),
 

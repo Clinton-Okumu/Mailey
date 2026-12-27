@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"html/template"
@@ -23,6 +25,8 @@ const (
 	sessionTTL                 = 7 * 24 * time.Hour
 	verificationTokenTTL       = 24 * time.Hour
 	verificationResendCooldown = 60 * time.Second
+	passwordResetTokenTTL      = time.Hour
+	passwordResetCooldown      = 60 * time.Second
 )
 
 var verifyResultTmpl = template.Must(template.New("verifyResult").Parse(`<!DOCTYPE html>
@@ -114,6 +118,15 @@ type googleAuthRequest struct {
 	Credential     string `json:"credential"`
 	ReferralSource string `json:"referral_source,omitempty"`
 	AccountType    string `json:"account_type,omitempty"`
+}
+
+type forgotPasswordRequest struct {
+	Email string `json:"email"`
+}
+
+type resetPasswordRequest struct {
+	Token    string `json:"token"`
+	Password string `json:"password"`
 }
 
 func (h *AuthHandler) HandleRegister(w http.ResponseWriter, r *http.Request) {
@@ -348,6 +361,118 @@ func (h *AuthHandler) HandleGoogleAuth(w http.ResponseWriter, r *http.Request) {
 		resp["message"] = "Account created with Google. Your starter form is ready."
 	}
 	_ = utils.WriteJSON(w, http.StatusOK, resp)
+}
+
+// HandleForgotPassword emails a single-use password reset link. The response
+// is intentionally generic so it does not reveal whether an account exists.
+func (h *AuthHandler) HandleForgotPassword(w http.ResponseWriter, r *http.Request) {
+	var req forgotPasswordRequest
+	if err := utils.ReadJSON(w, r, &req, 16*1024); err != nil {
+		utils.WriteJSONError(w, http.StatusBadRequest, "invalid request payload")
+		return
+	}
+	email, err := utils.NormalizeEmail(req.Email)
+	if err != nil {
+		utils.WriteJSONError(w, http.StatusBadRequest, "valid email address is required")
+		return
+	}
+
+	const genericMessage = "If an account exists for that email, we've sent a password reset link. Check your inbox (and spam folder)."
+	respondGeneric := func() {
+		_ = utils.WriteJSON(w, http.StatusOK, utils.Envelope{
+			"success": true,
+			"message": genericMessage,
+		})
+	}
+
+	user, err := h.users.GetUserByEmail(r.Context(), email)
+	if err != nil {
+		if !errors.Is(err, store.ErrNotFound) {
+			h.logger.Error("lookup user for password reset failed", "error", err)
+		}
+		respondGeneric()
+		return
+	}
+	if user.PasswordHash == "" {
+		respondGeneric()
+		return
+	}
+	if user.PasswordResetSentAt != nil && time.Since(*user.PasswordResetSentAt) < passwordResetCooldown {
+		respondGeneric()
+		return
+	}
+
+	resetToken, err := tokens.GenerateRandomHex(32)
+	if err != nil {
+		h.logger.Error("generate password reset token failed", "user_id", user.ID, "error", err)
+		utils.WriteJSONError(w, http.StatusInternalServerError, "failed to start password reset")
+		return
+	}
+	expiresAt := time.Now().UTC().Add(passwordResetTokenTTL)
+	if err := h.users.SetPasswordResetToken(r.Context(), user.ID, hashToken(resetToken), expiresAt); err != nil {
+		h.logger.Error("store password reset token failed", "user_id", user.ID, "error", err)
+		utils.WriteJSONError(w, http.StatusInternalServerError, "failed to start password reset")
+		return
+	}
+	if err := h.sendPasswordResetEmail(r, user.Email, resetToken); err != nil {
+		h.logger.Error("send password reset email failed", "user_id", user.ID, "error", err)
+		utils.WriteJSONError(w, http.StatusBadGateway, friendlyMailError(err, "Couldn't send the password reset email."))
+		return
+	}
+
+	respondGeneric()
+}
+
+// HandleResetPassword consumes a single-use reset token, updates the password,
+// bumps the session token version, and signs the user in with a fresh session.
+func (h *AuthHandler) HandleResetPassword(w http.ResponseWriter, r *http.Request) {
+	var req resetPasswordRequest
+	if err := utils.ReadJSON(w, r, &req, 16*1024); err != nil {
+		utils.WriteJSONError(w, http.StatusBadRequest, "invalid request payload")
+		return
+	}
+	token := strings.TrimSpace(req.Token)
+	if token == "" {
+		utils.WriteJSONError(w, http.StatusBadRequest, "missing password reset token")
+		return
+	}
+	if len(req.Password) < 8 || len(req.Password) > 72 {
+		utils.WriteJSONError(w, http.StatusBadRequest, "password must be between 8 and 72 characters")
+		return
+	}
+
+	newHash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	if err != nil {
+		h.logger.Error("bcrypt hash failed during password reset", "error", err)
+		utils.WriteJSONError(w, http.StatusInternalServerError, "failed to reset password")
+		return
+	}
+
+	user, err := h.users.ResetPasswordWithToken(r.Context(), hashToken(token), string(newHash))
+	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrPasswordResetExpired):
+			utils.WriteJSONError(w, http.StatusGone, "This password reset link has expired. Request a new one.")
+		case errors.Is(err, store.ErrNotFound):
+			utils.WriteJSONError(w, http.StatusBadRequest, "This password reset link is invalid or has already been used.")
+		default:
+			h.logger.Error("reset password failed", "error", err)
+			utils.WriteJSONError(w, http.StatusInternalServerError, "failed to reset password")
+		}
+		return
+	}
+
+	if _, err := h.setSessionCookie(w, user); err != nil {
+		h.logger.Error("sign session after password reset failed", "user_id", user.ID, "error", err)
+		utils.WriteJSONError(w, http.StatusInternalServerError, "password reset, but failed to start session")
+		return
+	}
+
+	_ = utils.WriteJSON(w, http.StatusOK, utils.Envelope{
+		"success": true,
+		"user":    user,
+		"message": "Password reset successfully. You're now signed in.",
+	})
 }
 
 func (h *AuthHandler) HandleLogout(w http.ResponseWriter, _ *http.Request) {
@@ -715,6 +840,26 @@ func (h *AuthHandler) sendVerificationEmail(r *http.Request, recipient, verifyTo
 		Text:         textBody,
 		InlineImages: []mailer.InlineImage{mailer.LogoInlineImage()},
 	})
+}
+
+func (h *AuthHandler) sendPasswordResetEmail(r *http.Request, recipient, resetToken string) error {
+	resetURL := fmt.Sprintf("%s/?reset_token=%s", h.appBaseURL, url.QueryEscape(resetToken))
+	htmlBody, textBody, err := mailer.RenderPasswordResetEmail(resetURL)
+	if err != nil {
+		return err
+	}
+	return h.mailer.Send(r.Context(), mailer.EmailMessage{
+		To:           recipient,
+		Subject:      "Reset your Mailey password",
+		HTML:         htmlBody,
+		Text:         textBody,
+		InlineImages: []mailer.InlineImage{mailer.LogoInlineImage()},
+	})
+}
+
+func hashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
 }
 
 func (h *AuthHandler) createStarterKey(ctx context.Context, user *store.User) {

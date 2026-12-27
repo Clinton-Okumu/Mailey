@@ -10,11 +10,12 @@ import (
 )
 
 var (
-	ErrNotFound            = errors.New("record not found")
-	ErrDuplicateEmail      = errors.New("email already registered")
-	ErrQuotaExceeded       = errors.New("monthly quota exceeded")
-	ErrVerificationExpired = errors.New("verification token expired")
-	ErrGoogleAccountLinked = errors.New("google account already linked")
+	ErrNotFound             = errors.New("record not found")
+	ErrDuplicateEmail       = errors.New("email already registered")
+	ErrQuotaExceeded        = errors.New("monthly quota exceeded")
+	ErrVerificationExpired  = errors.New("verification token expired")
+	ErrGoogleAccountLinked  = errors.New("google account already linked")
+	ErrPasswordResetExpired = errors.New("password reset token expired")
 )
 
 // Open initializes a pgxpool.Pool tuned for free-tier PostgreSQL hosts (Neon/Supabase).
@@ -55,6 +56,9 @@ CREATE TABLE IF NOT EXISTS users (
     verification_token TEXT,
     verification_token_expires_at TIMESTAMPTZ,
     verification_sent_at TIMESTAMPTZ,
+    password_reset_token_hash TEXT,
+    password_reset_token_expires_at TIMESTAMPTZ,
+    password_reset_sent_at TIMESTAMPTZ,
     plan TEXT NOT NULL DEFAULT 'free',
     referral_source TEXT,
     account_type TEXT NOT NULL DEFAULT 'personal',
@@ -67,6 +71,10 @@ CREATE TABLE IF NOT EXISTS users (
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token_expires_at TIMESTAMPTZ;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_sent_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_reset_token_hash TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_reset_token_expires_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_reset_sent_at TIMESTAMPTZ;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_password_reset_token_hash ON users(password_reset_token_hash) WHERE password_reset_token_hash IS NOT NULL;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_source TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS account_type TEXT NOT NULL DEFAULT 'personal';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS full_name TEXT NOT NULL DEFAULT '';
