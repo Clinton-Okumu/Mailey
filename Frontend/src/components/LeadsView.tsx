@@ -181,7 +181,6 @@ export function LeadsView({
   useEffect(() => {
     if (!showPreview) return
     let cancelled = false
-    setLoadingUntracked(true)
     api
       .listUntrackedSubmissions(previewKeyParam, UNTRACKED_PAGE_SIZE, 0)
       .then((res) => {
@@ -405,7 +404,10 @@ export function LeadsView({
           </button>
           <button
             type="button"
-            onClick={() => setShowPreview((v) => !v)}
+            onClick={() => {
+              if (!showPreview) setLoadingUntracked(true)
+              setShowPreview((v) => !v)
+            }}
             className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-50"
           >
             {showPreview ? 'Hide enquiries' : '+ Preview enquiries'}
@@ -447,7 +449,10 @@ export function LeadsView({
               <select
                 id="leads-preview-form"
                 value={previewKeyParam}
-                onChange={(e) => setPreviewFormId(e.target.value)}
+                onChange={(e) => {
+                  setLoadingUntracked(true)
+                  setPreviewFormId(e.target.value)
+                }}
                 className="max-w-[65vw] rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 focus:border-slate-900 sm:max-w-xs"
               >
                 <option value="all">All forms</option>

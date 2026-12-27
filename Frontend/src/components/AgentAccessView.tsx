@@ -72,8 +72,27 @@ export function AgentAccessView({ keys, onViewPlans }: AgentAccessViewProps) {
   }
 
   useEffect(() => {
-    void loadTokens()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let cancelled = false
+    const loadInitialTokens = async () => {
+      try {
+        const res = await api.listAPITokens()
+        if (!cancelled) setTokens(res.api_tokens)
+      } catch (err) {
+        if (!cancelled) {
+          setTokenError(
+            err instanceof ApiError
+              ? err.message
+              : 'Failed to load API tokens.',
+          )
+        }
+      } finally {
+        if (!cancelled) setLoadingTokens(false)
+      }
+    }
+    void loadInitialTokens()
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   const handleCreateToken = async (e: FormEvent<HTMLFormElement>) => {
