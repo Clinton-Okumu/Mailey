@@ -29,6 +29,7 @@ type Config struct {
 	AppURL             string
 	CORSAllowedOrigins []string
 	GoogleClientID     string
+	GoogleClientSecret string
 	GeminiAPIKey       string
 	GeminiModel        string
 }
@@ -51,17 +52,18 @@ type Application struct {
 
 func LoadConfig() (Config, error) {
 	cfg := Config{
-		Port:           envOrDefault("PORT", "8080"),
-		Env:            envOrDefault("ENV", "development"),
-		DatabaseURL:    strings.TrimSpace(os.Getenv("DATABASE_URL")),
-		JWTSecret:      strings.TrimSpace(os.Getenv("JWT_SECRET")),
-		ResendAPIKey:   strings.TrimSpace(os.Getenv("RESEND_API_KEY")),
-		MailFrom:       envOrDefault("MAIL_FROM", "Mailey <forms@mailey-mail.co.ke>"),
-		APIURL:         envOrDefault("API_URL", "http://localhost:8080"),
-		AppURL:         envOrDefault("APP_URL", "http://localhost:5173"),
-		GoogleClientID: strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_ID")),
-		GeminiAPIKey:   strings.TrimSpace(os.Getenv("GEMINI_API_KEY")),
-		GeminiModel:    envOrDefault("GEMINI_MODEL", "gemini-2.0-flash"),
+		Port:               envOrDefault("PORT", "8080"),
+		Env:                envOrDefault("ENV", "development"),
+		DatabaseURL:        strings.TrimSpace(os.Getenv("DATABASE_URL")),
+		JWTSecret:          strings.TrimSpace(os.Getenv("JWT_SECRET")),
+		ResendAPIKey:       strings.TrimSpace(os.Getenv("RESEND_API_KEY")),
+		MailFrom:           envOrDefault("MAIL_FROM", "Mailey <forms@mailey-mail.co.ke>"),
+		APIURL:             envOrDefault("API_URL", "http://localhost:8080"),
+		AppURL:             envOrDefault("APP_URL", "http://localhost:5173"),
+		GoogleClientID:     strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_ID")),
+		GoogleClientSecret: strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_SECRET")),
+		GeminiAPIKey:       strings.TrimSpace(os.Getenv("GEMINI_API_KEY")),
+		GeminiModel:        envOrDefault("GEMINI_MODEL", "gemini-2.0-flash"),
 	}
 
 	if cfg.DatabaseURL == "" {
@@ -134,6 +136,7 @@ func NewApplication(ctx context.Context, cfg Config, logger *slog.Logger) (*Appl
 	authHandler := api.NewAuthHandler(userStore, keyStore, submissionStore, leadStore, mailProvider, jwtSecret, cfg.APIURL, cfg.AppURL, secureCookie, logger)
 	if cfg.GoogleClientID != "" {
 		authHandler = authHandler.WithGoogleVerifier(api.NewGoogleTokenVerifier(cfg.GoogleClientID))
+		authHandler = authHandler.WithGoogleOAuth(cfg.GoogleClientID, cfg.GoogleClientSecret)
 	}
 
 	return &Application{

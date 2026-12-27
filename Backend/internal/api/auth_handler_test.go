@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -300,6 +301,137 @@ func TestRegisterValidatesAndStoresAccountType(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestGoogleOAuthRedirectFlow(t *testing.T) {
+	newHandler := func(us *mockUserStore) *AuthHandler {
+		h := NewAuthHandler(us, nil, nil, nil, &mockMailer{}, []byte("test-secret"), "http://localhost:8080", "http://localhost:5173", false, discardLogger())
+		return h.WithGoogleVerifier(fakeGoogleVerifier{}).WithGoogleOAuth("client-123", "client-secret")
+	}
+
+	t.Run("start redirects to Google with signed state and sets nonce cookie", func(t *testing.T) {
+		us := &mockUserStore{}
+		h := newHandler(us)
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/google/start?mode=register&account_type=organization&referral_source=GitHub", nil)
+		rec := httptest.NewRecorder()
+		h.HandleGoogleOAuthStart(rec, req)
+		if rec.Code != http.StatusFound {
+			t.Fatalf("expected 302, got %d: %s", rec.Code, rec.Body.String())
+		}
+		loc, err := url.Parse(rec.Header().Get("Location"))
+		if err != nil {
+			t.Fatalf("parse redirect location: %v", err)
+		}
+		if loc.Host != "accounts.google.com" || loc.Path != "/o/oauth2/v2/auth" {
+			t.Fatalf("unexpected Google authorize URL: %s", loc.String())
+		}
+		q := loc.Query()
+		if q.Get("client_id") != "client-123" || q.Get("redirect_uri") != "http://localhost:8080/api/v1/auth/google/callback" || q.Get("response_type") != "code" || q.Get("scope") != "openid email profile" {
+			t.Fatalf("unexpected OAuth query: %v", q)
+		}
+		state, err := h.parseGoogleOAuthState(q.Get("state"))
+		if err != nil {
+			t.Fatalf("parse signed state: %v", err)
+		}
+		if state.Mode != "register" || state.AccountType != "organization" || state.ReferralSource != "GitHub" || state.Nonce == "" {
+			t.Fatalf("unexpected state payload: %+v", state)
+		}
+
+		var stateCookie *http.Cookie
+		for _, c := range rec.Result().Cookies() {
+			if c.Name == googleOAuthStateCookie {
+				stateCookie = c
+			}
+		}
+		if stateCookie == nil || stateCookie.Value != state.Nonce || !stateCookie.HttpOnly || stateCookie.Path != "/api/v1/auth/google" {
+			t.Fatalf("unexpected state cookie: %+v", stateCookie)
+		}
+	})
+
+	t.Run("unconfigured redirects back with error code", func(t *testing.T) {
+		h := NewAuthHandler(&mockUserStore{}, nil, nil, nil, &mockMailer{}, []byte("test-secret"), "http://localhost:8080", "http://localhost:5173", false, discardLogger())
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/google/start", nil)
+		rec := httptest.NewRecorder()
+		h.HandleGoogleOAuthStart(rec, req)
+		if rec.Code != http.StatusFound || rec.Header().Get("Location") != "http://localhost:5173/?google_error=unconfigured" {
+			t.Fatalf("expected unconfigured redirect, got %d: %s", rec.Code, rec.Header().Get("Location"))
+		}
+	})
+
+	t.Run("callback exchanges code and signs in new account", func(t *testing.T) {
+		var seenForm url.Values
+		tokenServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if err := r.ParseForm(); err != nil {
+				t.Errorf("parse token form: %v", err)
+			}
+			seenForm = r.PostForm
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id_token":"id-token-123"}`))
+		}))
+		defer tokenServer.Close()
+
+		us := &mockUserStore{}
+		h := newHandler(us)
+		h.googleOAuthTokenURL = tokenServer.URL
+		h.WithGoogleVerifier(fakeGoogleVerifier{identity: &GoogleIdentity{
+			Sub:           "google-sub-1",
+			Email:         "New.User@Example.com",
+			EmailVerified: true,
+			Name:          "New User",
+		}})
+
+		nonce := "nonce-123"
+		state, err := h.signGoogleOAuthState(googleOAuthState{
+			Nonce:          nonce,
+			Mode:           "register",
+			AccountType:    "organization",
+			ReferralSource: "GitHub",
+			ExpiresAt:      time.Now().UTC().Add(5 * time.Minute).Unix(),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/google/callback?code=auth-code&state="+url.QueryEscape(state), nil)
+		req.AddCookie(&http.Cookie{Name: googleOAuthStateCookie, Value: nonce})
+		rec := httptest.NewRecorder()
+		h.HandleGoogleOAuthCallback(rec, req)
+		if rec.Code != http.StatusFound || rec.Header().Get("Location") != "http://localhost:5173/" {
+			t.Fatalf("expected dashboard redirect, got %d: %s", rec.Code, rec.Header().Get("Location"))
+		}
+		if seenForm.Get("code") != "auth-code" || seenForm.Get("client_id") != "client-123" || seenForm.Get("client_secret") != "client-secret" || seenForm.Get("redirect_uri") != "http://localhost:8080/api/v1/auth/google/callback" || seenForm.Get("grant_type") != "authorization_code" {
+			t.Fatalf("unexpected token exchange form: %v", seenForm)
+		}
+		if us.user == nil || us.user.Email != "new.user@example.com" || us.createdAccountType != "organization" || !us.user.HasGoogle {
+			t.Fatalf("expected new Google account, got user=%+v type=%q", us.user, us.createdAccountType)
+		}
+		var hasSession bool
+		for _, c := range rec.Result().Cookies() {
+			if c.Name == middleware.SessionCookieName && c.Value != "" {
+				hasSession = true
+			}
+		}
+		if !hasSession {
+			t.Fatalf("expected Mailey session cookie after Google callback")
+		}
+	})
+
+	t.Run("callback rejects invalid state and handles denial", func(t *testing.T) {
+		h := newHandler(&mockUserStore{})
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/google/callback?code=auth-code&state=tampered", nil)
+		req.AddCookie(&http.Cookie{Name: googleOAuthStateCookie, Value: "nonce"})
+		rec := httptest.NewRecorder()
+		h.HandleGoogleOAuthCallback(rec, req)
+		if rec.Code != http.StatusFound || rec.Header().Get("Location") != "http://localhost:5173/?google_error=invalid_state" {
+			t.Fatalf("expected invalid_state redirect, got %d: %s", rec.Code, rec.Header().Get("Location"))
+		}
+
+		reqDenied := httptest.NewRequest(http.MethodGet, "/api/v1/auth/google/callback?error=access_denied", nil)
+		recDenied := httptest.NewRecorder()
+		h.HandleGoogleOAuthCallback(recDenied, reqDenied)
+		if recDenied.Code != http.StatusFound || recDenied.Header().Get("Location") != "http://localhost:5173/?google_error=cancelled" {
+			t.Fatalf("expected cancelled redirect, got %d: %s", recDenied.Code, recDenied.Header().Get("Location"))
+		}
+	})
 }
 
 func TestForgotPasswordSendsResetEmailAndShowsGenericResponses(t *testing.T) {

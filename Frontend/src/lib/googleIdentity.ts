@@ -2,6 +2,13 @@ export const GOOGLE_CLIENT_ID = (
   import.meta.env.VITE_GOOGLE_CLIENT_ID || ''
 ).trim()
 
+// Google's GIS popup can hang on a blank screen in some mobile browsers.
+// Phones/tablets use the server-side OAuth redirect flow instead.
+export const USE_GOOGLE_REDIRECT =
+  typeof window !== 'undefined' &&
+  (window.matchMedia('(pointer: coarse)').matches ||
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent))
+
 export interface GoogleCredentialResponse {
   credential?: string
 }

@@ -39,6 +39,8 @@ func SetupRoutes(a *app.Application) http.Handler {
 	apiMux.Handle("POST /api/v1/auth/register", a.IPLimiter.LimitByIP(http.HandlerFunc(a.AuthHandler.HandleRegister)))
 	apiMux.Handle("POST /api/v1/auth/login", a.IPLimiter.LimitByIP(http.HandlerFunc(a.AuthHandler.HandleLogin)))
 	apiMux.Handle("POST /api/v1/auth/google", a.IPLimiter.LimitByIP(http.HandlerFunc(a.AuthHandler.HandleGoogleAuth)))
+	apiMux.Handle("GET /api/v1/auth/google/start", a.IPLimiter.LimitByIP(http.HandlerFunc(a.AuthHandler.HandleGoogleOAuthStart)))
+	apiMux.Handle("GET /api/v1/auth/google/callback", a.IPLimiter.LimitByIP(http.HandlerFunc(a.AuthHandler.HandleGoogleOAuthCallback)))
 	apiMux.Handle("POST /api/v1/auth/forgot-password", a.IPLimiter.LimitByIP(http.HandlerFunc(a.AuthHandler.HandleForgotPassword)))
 	apiMux.Handle("POST /api/v1/auth/reset-password", a.IPLimiter.LimitByIP(http.HandlerFunc(a.AuthHandler.HandleResetPassword)))
 	apiMux.HandleFunc("POST /api/v1/auth/logout", a.AuthHandler.HandleLogout)

@@ -2,11 +2,15 @@ package api
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -27,6 +31,11 @@ const (
 	verificationResendCooldown = 60 * time.Second
 	passwordResetTokenTTL      = time.Hour
 	passwordResetCooldown      = 60 * time.Second
+
+	googleOAuthAuthorizeEndpoint = "https://accounts.google.com/o/oauth2/v2/auth"
+	googleOAuthTokenEndpoint     = "https://oauth2.googleapis.com/token"
+	googleOAuthStateCookie       = "mailey_google_oauth_state"
+	googleOAuthStateTTL          = 10 * time.Minute
 )
 
 var verifyResultTmpl = template.Must(template.New("verifyResult").Parse(`<!DOCTYPE html>
@@ -63,22 +72,34 @@ var dummyPasswordHash = func() []byte {
 }()
 
 type AuthHandler struct {
-	users          store.UserStore
-	keys           store.KeyStore
-	submissions    store.SubmissionStore
-	leads          store.LeadStore
-	mailer         mailer.MailProvider
-	googleVerifier GoogleVerifier
-	jwtSecret      []byte
-	apiBaseURL     string
-	appBaseURL     string
-	secureCookie   bool
-	logger         *slog.Logger
+	users                 store.UserStore
+	keys                  store.KeyStore
+	submissions           store.SubmissionStore
+	leads                 store.LeadStore
+	mailer                mailer.MailProvider
+	googleVerifier        GoogleVerifier
+	googleClientID        string
+	googleClientSecret    string
+	googleOAuthTokenURL   string
+	googleOAuthHTTPClient *http.Client
+	jwtSecret             []byte
+	apiBaseURL            string
+	appBaseURL            string
+	secureCookie          bool
+	logger                *slog.Logger
 }
 
 // WithGoogleVerifier enables Google sign-in for this handler.
 func (h *AuthHandler) WithGoogleVerifier(v GoogleVerifier) *AuthHandler {
 	h.googleVerifier = v
+	return h
+}
+
+// WithGoogleOAuth enables the server-side Google OAuth redirect flow used on
+// mobile browsers where Google's popup flow can hang on a blank screen.
+func (h *AuthHandler) WithGoogleOAuth(clientID, clientSecret string) *AuthHandler {
+	h.googleClientID = strings.TrimSpace(clientID)
+	h.googleClientSecret = strings.TrimSpace(clientSecret)
 	return h
 }
 
@@ -94,16 +115,18 @@ func NewAuthHandler(
 	logger *slog.Logger,
 ) *AuthHandler {
 	return &AuthHandler{
-		users:        users,
-		keys:         keys,
-		submissions:  submissions,
-		leads:        leads,
-		mailer:       mailProvider,
-		jwtSecret:    jwtSecret,
-		apiBaseURL:   strings.TrimRight(apiBaseURL, "/"),
-		appBaseURL:   strings.TrimRight(appBaseURL, "/"),
-		secureCookie: secureCookie,
-		logger:       logger,
+		users:                 users,
+		keys:                  keys,
+		submissions:           submissions,
+		leads:                 leads,
+		mailer:                mailProvider,
+		googleOAuthTokenURL:   googleOAuthTokenEndpoint,
+		googleOAuthHTTPClient: &http.Client{Timeout: 5 * time.Second},
+		jwtSecret:             jwtSecret,
+		apiBaseURL:            strings.TrimRight(apiBaseURL, "/"),
+		appBaseURL:            strings.TrimRight(appBaseURL, "/"),
+		secureCookie:          secureCookie,
+		logger:                logger,
 	}
 }
 
@@ -127,6 +150,22 @@ type forgotPasswordRequest struct {
 type resetPasswordRequest struct {
 	Token    string `json:"token"`
 	Password string `json:"password"`
+}
+
+type googleAuthError struct {
+	Status  int
+	Code    string
+	Message string
+}
+
+func (e *googleAuthError) Error() string { return e.Message }
+
+type googleOAuthState struct {
+	Nonce          string `json:"n"`
+	Mode           string `json:"m,omitempty"`
+	AccountType    string `json:"at,omitempty"`
+	ReferralSource string `json:"rs,omitempty"`
+	ExpiresAt      int64  `json:"exp"`
 }
 
 func (h *AuthHandler) HandleRegister(w http.ResponseWriter, r *http.Request) {
@@ -270,82 +309,20 @@ func (h *AuthHandler) HandleGoogleAuth(w http.ResponseWriter, r *http.Request) {
 		utils.WriteJSONError(w, http.StatusBadRequest, "invalid request payload")
 		return
 	}
-	credential := strings.TrimSpace(req.Credential)
-	if credential == "" {
-		utils.WriteJSONError(w, http.StatusBadRequest, "missing Google credential")
-		return
-	}
 
-	identity, err := h.googleVerifier.Verify(r.Context(), credential)
-	if err != nil || identity == nil || !identity.EmailVerified {
-		h.logger.Warn("google sign-in verification failed", "error", err)
-		utils.WriteJSONError(w, http.StatusUnauthorized, "Google sign-in failed. Please try again.")
-		return
-	}
-	email, err := utils.NormalizeEmail(identity.Email)
-	if err != nil || strings.TrimSpace(identity.Sub) == "" {
-		utils.WriteJSONError(w, http.StatusUnauthorized, "Google account did not include a valid email address.")
-		return
-	}
-
-	accountType, ok := normalizeAccountType(req.AccountType)
-	if !ok {
-		utils.WriteJSONError(w, http.StatusBadRequest, "account_type must be personal or organization")
-		return
-	}
-	referralSource := normalizeReferralSource(req.ReferralSource)
-
-	user, err := h.users.GetUserByGoogleSub(r.Context(), identity.Sub)
-	created := false
+	user, created, err := h.authenticateGoogle(r.Context(), req.Credential, req.AccountType, req.ReferralSource)
 	if err != nil {
-		if !errors.Is(err, store.ErrNotFound) {
-			h.logger.Error("google lookup failed", "error", err)
-			utils.WriteJSONError(w, http.StatusInternalServerError, "failed to sign in with Google")
+		var authErr *googleAuthError
+		if errors.As(err, &authErr) {
+			utils.WriteJSONError(w, authErr.Status, authErr.Message)
 			return
 		}
-
-		existing, emailErr := h.users.GetUserByEmail(r.Context(), email)
-		switch {
-		case emailErr == nil:
-			user, err = h.users.LinkGoogleSub(r.Context(), existing.ID, identity.Sub)
-			if err != nil {
-				if errors.Is(err, store.ErrGoogleAccountLinked) {
-					utils.WriteJSONError(w, http.StatusConflict, "This email is already linked to a different Google account.")
-					return
-				}
-				h.logger.Error("link google account failed", "user_id", existing.ID, "error", err)
-				utils.WriteJSONError(w, http.StatusInternalServerError, "failed to link Google account")
-				return
-			}
-		case errors.Is(emailErr, store.ErrNotFound):
-			user, err = h.users.CreateGoogleUser(
-				r.Context(),
-				email,
-				identity.Sub,
-				sanitizeGoogleFullName(identity.Name),
-				referralSource,
-				accountType,
-			)
-			if err != nil {
-				if errors.Is(err, store.ErrDuplicateEmail) || errors.Is(err, store.ErrGoogleAccountLinked) {
-					utils.WriteJSONError(w, http.StatusConflict, "An account with this email already exists. Please try signing in with Google again.")
-					return
-				}
-				h.logger.Error("create google user failed", "error", err)
-				utils.WriteJSONError(w, http.StatusInternalServerError, "failed to create account")
-				return
-			}
-			created = true
-			h.createStarterKey(r.Context(), user)
-		default:
-			h.logger.Error("lookup user by email failed", "error", emailErr)
-			utils.WriteJSONError(w, http.StatusInternalServerError, "failed to sign in with Google")
-			return
-		}
+		h.logger.Error("google sign-in failed", "error", err)
+		utils.WriteJSONError(w, http.StatusInternalServerError, "failed to sign in with Google")
+		return
 	}
 
-	jwtToken, err := h.setSessionCookie(w, user)
-	if err != nil {
+	if _, err := h.setSessionCookie(w, user); err != nil {
 		h.logger.Error("sign session jwt failed", "error", err)
 		utils.WriteJSONError(w, http.StatusInternalServerError, "failed to start session")
 		return
@@ -354,13 +331,323 @@ func (h *AuthHandler) HandleGoogleAuth(w http.ResponseWriter, r *http.Request) {
 	resp := utils.Envelope{
 		"success": true,
 		"user":    user,
-		"token":   jwtToken,
 		"created": created,
 	}
 	if created {
 		resp["message"] = "Account created with Google. Your starter form is ready."
 	}
 	_ = utils.WriteJSON(w, http.StatusOK, resp)
+}
+
+// HandleGoogleOAuthStart launches Google's server-side OAuth redirect flow used
+// on mobile browsers instead of the GIS popup flow.
+func (h *AuthHandler) HandleGoogleOAuthStart(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if h.googleVerifier == nil || h.googleClientID == "" || h.googleClientSecret == "" {
+		h.redirectGoogleAuthError(w, r, "unconfigured")
+		return
+	}
+
+	mode := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("mode")))
+	accountType := ""
+	referralSource := ""
+	if mode == "register" {
+		normalized, ok := normalizeAccountType(r.URL.Query().Get("account_type"))
+		if !ok {
+			normalized = "personal"
+		}
+		accountType = normalized
+		referralSource = strings.TrimSpace(r.URL.Query().Get("referral_source"))
+		if len(referralSource) > 64 {
+			referralSource = referralSource[:64]
+		}
+	}
+
+	nonce, err := tokens.GenerateRandomHex(16)
+	if err != nil {
+		h.logger.Error("generate google oauth nonce failed", "error", err)
+		h.redirectGoogleAuthError(w, r, "failed")
+		return
+	}
+	signedState, err := h.signGoogleOAuthState(googleOAuthState{
+		Nonce:          nonce,
+		Mode:           mode,
+		AccountType:    accountType,
+		ReferralSource: referralSource,
+		ExpiresAt:      time.Now().UTC().Add(googleOAuthStateTTL).Unix(),
+	})
+	if err != nil {
+		h.logger.Error("sign google oauth state failed", "error", err)
+		h.redirectGoogleAuthError(w, r, "failed")
+		return
+	}
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     googleOAuthStateCookie,
+		Value:    nonce,
+		Path:     "/api/v1/auth/google",
+		MaxAge:   int(googleOAuthStateTTL.Seconds()),
+		HttpOnly: true,
+		Secure:   h.secureCookie,
+		SameSite: http.SameSiteLaxMode,
+	})
+
+	q := url.Values{}
+	q.Set("client_id", h.googleClientID)
+	q.Set("redirect_uri", h.googleRedirectURI())
+	q.Set("response_type", "code")
+	q.Set("scope", "openid email profile")
+	q.Set("state", signedState)
+	q.Set("prompt", "select_account")
+	http.Redirect(w, r, googleOAuthAuthorizeEndpoint+"?"+q.Encode(), http.StatusFound)
+}
+
+// HandleGoogleOAuthCallback completes Google's redirect flow, verifies the ID
+// token, establishes the session cookie, and sends the browser back to the app.
+func (h *AuthHandler) HandleGoogleOAuthCallback(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	h.clearGoogleOAuthStateCookie(w)
+	if h.googleVerifier == nil || h.googleClientID == "" || h.googleClientSecret == "" {
+		h.redirectGoogleAuthError(w, r, "unconfigured")
+		return
+	}
+	if oauthError := strings.TrimSpace(r.URL.Query().Get("error")); oauthError != "" {
+		h.logger.Warn("google oauth denied or failed", "error", oauthError)
+		if oauthError == "access_denied" {
+			h.redirectGoogleAuthError(w, r, "cancelled")
+		} else {
+			h.redirectGoogleAuthError(w, r, "failed")
+		}
+		return
+	}
+
+	code := strings.TrimSpace(r.URL.Query().Get("code"))
+	stateRaw := strings.TrimSpace(r.URL.Query().Get("state"))
+	if code == "" || stateRaw == "" {
+		h.redirectGoogleAuthError(w, r, "invalid_state")
+		return
+	}
+	state, err := h.parseGoogleOAuthState(stateRaw)
+	if err != nil {
+		h.logger.Warn("google oauth state validation failed", "error", err)
+		h.redirectGoogleAuthError(w, r, "invalid_state")
+		return
+	}
+	cookie, err := r.Cookie(googleOAuthStateCookie)
+	if err != nil || cookie.Value == "" || !hmac.Equal([]byte(cookie.Value), []byte(state.Nonce)) {
+		h.logger.Warn("google oauth state cookie mismatch")
+		h.redirectGoogleAuthError(w, r, "invalid_state")
+		return
+	}
+
+	idToken, err := h.exchangeGoogleOAuthCode(r.Context(), code)
+	if err != nil {
+		h.logger.Error("google oauth code exchange failed", "error", err)
+		h.redirectGoogleAuthError(w, r, "failed")
+		return
+	}
+
+	accountType := ""
+	referralSource := ""
+	if state.Mode == "register" {
+		accountType = state.AccountType
+		referralSource = state.ReferralSource
+	}
+	user, _, err := h.authenticateGoogle(r.Context(), idToken, accountType, referralSource)
+	if err != nil {
+		h.logger.Warn("google oauth callback authentication failed", "error", err)
+		var authErr *googleAuthError
+		if errors.As(err, &authErr) && authErr.Code != "" {
+			h.redirectGoogleAuthError(w, r, authErr.Code)
+			return
+		}
+		h.redirectGoogleAuthError(w, r, "failed")
+		return
+	}
+
+	if _, err := h.setSessionCookie(w, user); err != nil {
+		h.logger.Error("sign session jwt after google oauth failed", "error", err)
+		h.redirectGoogleAuthError(w, r, "failed")
+		return
+	}
+	http.Redirect(w, r, h.appBaseURL+"/", http.StatusFound)
+}
+
+func (h *AuthHandler) authenticateGoogle(ctx context.Context, credential, accountTypeRaw, referralRaw string) (*store.User, bool, error) {
+	if h.googleVerifier == nil {
+		return nil, false, &googleAuthError{Status: http.StatusServiceUnavailable, Code: "unconfigured", Message: "Google sign-in is not configured on this server."}
+	}
+	credential = strings.TrimSpace(credential)
+	if credential == "" {
+		return nil, false, &googleAuthError{Status: http.StatusBadRequest, Code: "failed", Message: "missing Google credential"}
+	}
+
+	identity, err := h.googleVerifier.Verify(ctx, credential)
+	if err != nil || identity == nil || !identity.EmailVerified {
+		h.logger.Warn("google sign-in verification failed", "error", err)
+		return nil, false, &googleAuthError{Status: http.StatusUnauthorized, Code: "failed", Message: "Google sign-in failed. Please try again."}
+	}
+	email, err := utils.NormalizeEmail(identity.Email)
+	if err != nil || strings.TrimSpace(identity.Sub) == "" {
+		return nil, false, &googleAuthError{Status: http.StatusUnauthorized, Code: "failed", Message: "Google account did not include a valid email address."}
+	}
+
+	accountType, ok := normalizeAccountType(accountTypeRaw)
+	if !ok {
+		return nil, false, &googleAuthError{Status: http.StatusBadRequest, Code: "failed", Message: "account_type must be personal or organization"}
+	}
+	referralSource := normalizeReferralSource(referralRaw)
+
+	user, err := h.users.GetUserByGoogleSub(ctx, identity.Sub)
+	created := false
+	if err != nil {
+		if !errors.Is(err, store.ErrNotFound) {
+			h.logger.Error("google lookup failed", "error", err)
+			return nil, false, &googleAuthError{Status: http.StatusInternalServerError, Code: "failed", Message: "failed to sign in with Google"}
+		}
+
+		existing, emailErr := h.users.GetUserByEmail(ctx, email)
+		switch {
+		case emailErr == nil:
+			user, err = h.users.LinkGoogleSub(ctx, existing.ID, identity.Sub)
+			if err != nil {
+				if errors.Is(err, store.ErrGoogleAccountLinked) {
+					return nil, false, &googleAuthError{Status: http.StatusConflict, Code: "conflict", Message: "This email is already linked to a different Google account."}
+				}
+				h.logger.Error("link google account failed", "user_id", existing.ID, "error", err)
+				return nil, false, &googleAuthError{Status: http.StatusInternalServerError, Code: "failed", Message: "failed to link Google account"}
+			}
+		case errors.Is(emailErr, store.ErrNotFound):
+			user, err = h.users.CreateGoogleUser(
+				ctx,
+				email,
+				identity.Sub,
+				sanitizeGoogleFullName(identity.Name),
+				referralSource,
+				accountType,
+			)
+			if err != nil {
+				if errors.Is(err, store.ErrDuplicateEmail) || errors.Is(err, store.ErrGoogleAccountLinked) {
+					return nil, false, &googleAuthError{Status: http.StatusConflict, Code: "conflict", Message: "An account with this email already exists. Please try signing in with Google again."}
+				}
+				h.logger.Error("create google user failed", "error", err)
+				return nil, false, &googleAuthError{Status: http.StatusInternalServerError, Code: "failed", Message: "failed to create account"}
+			}
+			created = true
+			h.createStarterKey(ctx, user)
+		default:
+			h.logger.Error("lookup user by email failed", "error", emailErr)
+			return nil, false, &googleAuthError{Status: http.StatusInternalServerError, Code: "failed", Message: "failed to sign in with Google"}
+		}
+	}
+	return user, created, nil
+}
+
+func (h *AuthHandler) googleRedirectURI() string {
+	return h.apiBaseURL + "/api/v1/auth/google/callback"
+}
+
+func (h *AuthHandler) signGoogleOAuthState(state googleOAuthState) (string, error) {
+	payload, err := json.Marshal(state)
+	if err != nil {
+		return "", err
+	}
+	encoded := base64.RawURLEncoding.EncodeToString(payload)
+	mac := hmac.New(sha256.New, h.jwtSecret)
+	mac.Write([]byte(encoded))
+	signature := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	return encoded + "." + signature, nil
+}
+
+func (h *AuthHandler) parseGoogleOAuthState(raw string) (*googleOAuthState, error) {
+	parts := strings.Split(raw, ".")
+	if len(parts) != 2 {
+		return nil, errors.New("malformed state")
+	}
+	signature, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return nil, errors.New("invalid state signature encoding")
+	}
+	mac := hmac.New(sha256.New, h.jwtSecret)
+	mac.Write([]byte(parts[0]))
+	if !hmac.Equal(signature, mac.Sum(nil)) {
+		return nil, errors.New("invalid state signature")
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[0])
+	if err != nil {
+		return nil, errors.New("invalid state encoding")
+	}
+	var state googleOAuthState
+	if err := json.Unmarshal(payload, &state); err != nil {
+		return nil, errors.New("invalid state payload")
+	}
+	if state.Nonce == "" || time.Now().UTC().Unix() > state.ExpiresAt {
+		return nil, errors.New("state expired")
+	}
+	return &state, nil
+}
+
+func (h *AuthHandler) exchangeGoogleOAuthCode(ctx context.Context, code string) (string, error) {
+	form := url.Values{}
+	form.Set("code", code)
+	form.Set("client_id", h.googleClientID)
+	form.Set("client_secret", h.googleClientSecret)
+	form.Set("redirect_uri", h.googleRedirectURI())
+	form.Set("grant_type", "authorization_code")
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, h.googleOAuthTokenURL, strings.NewReader(form.Encode()))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := h.googleOAuthHTTPClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return "", err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("google token exchange failed with status %d", resp.StatusCode)
+	}
+	var tokenResp struct {
+		IDToken string `json:"id_token"`
+		Error   string `json:"error"`
+	}
+	if err := json.Unmarshal(body, &tokenResp); err != nil {
+		return "", err
+	}
+	if tokenResp.Error != "" {
+		return "", fmt.Errorf("google token exchange error: %s", tokenResp.Error)
+	}
+	if strings.TrimSpace(tokenResp.IDToken) == "" {
+		return "", errors.New("google token exchange returned no id_token")
+	}
+	return tokenResp.IDToken, nil
+}
+
+func (h *AuthHandler) clearGoogleOAuthStateCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     googleOAuthStateCookie,
+		Value:    "",
+		Path:     "/api/v1/auth/google",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   h.secureCookie,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func (h *AuthHandler) redirectGoogleAuthError(w http.ResponseWriter, r *http.Request, code string) {
+	dest := h.appBaseURL + "/"
+	if code != "" {
+		dest += "?google_error=" + url.QueryEscape(code)
+	}
+	http.Redirect(w, r, dest, http.StatusFound)
 }
 
 // HandleForgotPassword emails a single-use password reset link. The response

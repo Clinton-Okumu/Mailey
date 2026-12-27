@@ -51,20 +51,42 @@ function parseVerifiedParam(): {
   }
 }
 
+function parseGoogleErrorParam(): string | null {
+  const code = new URLSearchParams(window.location.search).get('google_error')
+  if (!code) return null
+
+  switch (code) {
+    case 'unconfigured':
+      return 'Google sign-in is not fully configured on the server yet. Please use email for now.'
+    case 'cancelled':
+      return 'Google sign-in was cancelled. Please try again.'
+    case 'invalid_state':
+      return 'Your Google sign-in session expired. Please try again.'
+    case 'conflict':
+      return 'That Google account cannot be linked to this Mailey account. Try another sign-in method.'
+    default:
+      return "We couldn't sign in with Google. Please try again."
+  }
+}
+
 export function App() {
   const [user, setUser] = useState<User | null>(null)
   const [checkingSession, setCheckingSession] = useState(true)
   const [initialBanner] = useState(parseVerifiedParam)
+  const [googleErrorBanner] = useState(parseGoogleErrorParam)
   const [notice, setNotice] = useState<string | null>(initialBanner.notice)
   const [errorBanner, setErrorBanner] = useState<string | null>(
-    initialBanner.error,
+    initialBanner.error ?? googleErrorBanner,
   )
   const [initialResendCooldown, setInitialResendCooldown] = useState(0)
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
-    if (params.has('verified')) {
+    const hadStatusParam =
+      params.has('verified') || params.has('google_error')
+    if (hadStatusParam) {
       params.delete('verified')
+      params.delete('google_error')
       const qs = params.toString()
       const cleanUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`
       window.history.replaceState({}, '', cleanUrl)

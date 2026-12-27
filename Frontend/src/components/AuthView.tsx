@@ -1,9 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { api, ApiError, type AccountType, type User } from '../lib/api'
+import {
+  api,
+  API_BASE_URL,
+  ApiError,
+  type AccountType,
+  type User,
+} from '../lib/api'
 import {
   getGoogleAccountsId,
   GOOGLE_CLIENT_ID,
   loadGoogleIdentityScript,
+  USE_GOOGLE_REDIRECT,
 } from '../lib/googleIdentity'
 import { useTheme } from '../lib/theme'
 import { useUserInvalidSync } from '../lib/useUserInvalidSync'
@@ -244,7 +251,11 @@ export function AuthView({
     ''
   const busy = submitting || googleSubmitting
   const googleOverlayActive =
-    showSocial && Boolean(GOOGLE_CLIENT_ID) && !googleFailed && googleReady
+    showSocial &&
+    !USE_GOOGLE_REDIRECT &&
+    Boolean(GOOGLE_CLIENT_ID) &&
+    !googleFailed &&
+    googleReady
 
   useEffect(() => {
     const onPopState = () => setMode(authModeFromLocation())
@@ -369,6 +380,21 @@ export function AuthView({
       setError('Google sign-in is not configured yet.')
       return
     }
+    if (USE_GOOGLE_REDIRECT) {
+      const params = new URLSearchParams()
+      if (isRegister) {
+        params.set('mode', 'register')
+        params.set('account_type', accountType)
+        const referral = referralSource.trim()
+        if (referral) params.set('referral_source', referral)
+      }
+      const query = params.toString()
+      setGoogleSubmitting(true)
+      window.location.assign(
+        `${API_BASE_URL}/api/v1/auth/google/start${query ? `?${query}` : ''}`,
+      )
+      return
+    }
     if (googleFailed) {
       setError('Google sign-in failed to load. Please refresh and try again.')
       return
@@ -389,7 +415,7 @@ export function AuthView({
   })
 
   useEffect(() => {
-    if (!GOOGLE_CLIENT_ID || !showSocial) return
+    if (!GOOGLE_CLIENT_ID || !showSocial || USE_GOOGLE_REDIRECT) return
     let cancelled = false
 
     loadGoogleIdentityScript()
