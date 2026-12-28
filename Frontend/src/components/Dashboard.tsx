@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import {
   api,
   ApiError,
@@ -13,22 +13,44 @@ import {
   buildDashboardUrl,
   parseDashboardLocation,
 } from '../lib/dashboardNav'
-import { AccountView } from './AccountView'
-import { AgentAccessView } from './AgentAccessView'
-import { CreateFormView } from './CreateFormView'
 import { DashboardShell, type DashboardSection } from './DashboardShell'
-import { DocsView } from './DocsView'
 import { EndpointReadyCard } from './EndpointReadyCard'
-import { FormDetailView } from './FormDetailView'
-import { FormsView } from './FormsView'
 import { InboxSplitView, type SubmissionTab } from './InboxSplitView'
-import { LeadsView } from './LeadsView'
 import { ModalDialog } from './ModalDialog'
 import { QuickFindModal } from './QuickFindModal'
 import { SnippetModal } from './SnippetModal'
+import { LoadingSpinner } from './Spinner'
 import { WelcomeModal } from './WelcomeModal'
-import { WhatsNewView } from './WhatsNewView'
-import { WorkspaceView } from './WorkspaceView'
+
+// Section views load on demand: the default Inbox stays in the main dashboard
+// chunk, every other tab is fetched only when first opened.
+const AccountView = lazy(() =>
+  import('./AccountView').then((m) => ({ default: m.AccountView })),
+)
+const AgentAccessView = lazy(() =>
+  import('./AgentAccessView').then((m) => ({ default: m.AgentAccessView })),
+)
+const CreateFormView = lazy(() =>
+  import('./CreateFormView').then((m) => ({ default: m.CreateFormView })),
+)
+const DocsView = lazy(() =>
+  import('./DocsView').then((m) => ({ default: m.DocsView })),
+)
+const FormDetailView = lazy(() =>
+  import('./FormDetailView').then((m) => ({ default: m.FormDetailView })),
+)
+const FormsView = lazy(() =>
+  import('./FormsView').then((m) => ({ default: m.FormsView })),
+)
+const LeadsView = lazy(() =>
+  import('./LeadsView').then((m) => ({ default: m.LeadsView })),
+)
+const WhatsNewView = lazy(() =>
+  import('./WhatsNewView').then((m) => ({ default: m.WhatsNewView })),
+)
+const WorkspaceView = lazy(() =>
+  import('./WorkspaceView').then((m) => ({ default: m.WorkspaceView })),
+)
 
 interface DashboardProps {
   user: User
@@ -701,6 +723,18 @@ export function Dashboard({
           </div>
         )}
 
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              aria-busy="true"
+              className="flex items-center justify-center gap-2.5 py-16 text-sm text-slate-500"
+            >
+              <LoadingSpinner label="Loading section" />
+              Loading…
+            </div>
+          }
+        >
         {isInbox && (
           <InboxSplitView
             keys={keys}
@@ -823,6 +857,7 @@ export function Dashboard({
             onOpenForms={() => handleSelectSection('forms')}
           />
         )}
+        </Suspense>
       </div>
 
       <WelcomeModal

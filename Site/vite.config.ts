@@ -43,4 +43,19 @@ function seoPlugin(): Plugin {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), seoPlugin()],
+  build: {
+    rollupOptions: {
+      output: {
+        // Keep React in a stable chunk so deploys don't bust its cache.
+        manualChunks(id: string) {
+          if (
+            id.includes('node_modules/react/') ||
+            id.includes('node_modules/react-dom/')
+          ) {
+            return 'vendor'
+          }
+        },
+      },
+    },
+  },
 })

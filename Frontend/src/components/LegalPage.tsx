@@ -685,3 +685,5 @@ export function LegalPage({ kind }: { kind: LegalKind }) {
     </div>
   )
 }
+
+export default LegalPage

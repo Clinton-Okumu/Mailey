@@ -10,11 +10,21 @@
     <link rel="dns-prefetch" href="https://api.mailey-mail.co.ke" />
     <link rel="preconnect" href="https://app.mailey-mail.co.ke" />
     <link rel="dns-prefetch" href="https://app.mailey-mail.co.ke" />
+    <style>
+      .boot-screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;gap:.625rem;background:#fff;color:#64748b;font:14px system-ui,-apple-system,"Segoe UI",sans-serif}
+      .boot-spinner{width:18px;height:18px;border:2px solid #cbd5e1;border-top-color:#334155;border-radius:50%;animation:boot-spin .7s linear infinite}
+      @keyframes boot-spin{to{transform:rotate(360deg)}}
+    </style>
     <!--seo-->
     <meta name="color-scheme" content="light" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot-screen" role="status" aria-busy="true">
+        <span class="boot-spinner" aria-hidden="true"></span>
+        <span>Loading Mailey…</span>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { applyRouteSeo } from './lib/seo'
 import './App.css'
 import { SiteHeader } from './components/SiteHeader'
@@ -10,10 +10,20 @@ import { Testimonial } from './sections/Testimonial'
 import { Faq } from './sections/Faq'
 import { Hosts } from './sections/Hosts'
 import { FinalCta } from './sections/FinalCta'
-import { FeaturesPage } from './sections/FeaturesPage'
-import { PricingPage } from './sections/PricingPage'
-import { ContactPage } from './sections/ContactPage'
-import { BlogPage } from './sections/BlogPage'
+
+// Secondary pages load on demand so the home page doesn't pay for them.
+const FeaturesPage = lazy(() =>
+  import('./sections/FeaturesPage').then((m) => ({ default: m.FeaturesPage })),
+)
+const PricingPage = lazy(() =>
+  import('./sections/PricingPage').then((m) => ({ default: m.PricingPage })),
+)
+const ContactPage = lazy(() =>
+  import('./sections/ContactPage').then((m) => ({ default: m.ContactPage })),
+)
+const BlogPage = lazy(() =>
+  import('./sections/BlogPage').then((m) => ({ default: m.BlogPage })),
+)
 import {
   applyLocationScroll,
   handleInternalLinkClick,
@@ -47,7 +57,9 @@ function App() {
       <div className="page" id="top">
         <SiteHeader />
         <main>
-          <FeaturesPage />
+          <Suspense fallback={null}>
+            <FeaturesPage />
+          </Suspense>
         </main>
         <SiteFooter />
       </div>
@@ -59,7 +71,9 @@ function App() {
       <div className="page" id="top">
         <SiteHeader />
         <main>
-          <PricingPage />
+          <Suspense fallback={null}>
+            <PricingPage />
+          </Suspense>
         </main>
         <SiteFooter />
       </div>
@@ -71,7 +85,9 @@ function App() {
       <div className="page" id="top">
         <SiteHeader />
         <main>
-          <ContactPage />
+          <Suspense fallback={null}>
+            <ContactPage />
+          </Suspense>
         </main>
         <SiteFooter />
       </div>
@@ -83,7 +99,9 @@ function App() {
       <div className="page" id="top">
         <SiteHeader />
         <main>
-          <BlogPage />
+          <Suspense fallback={null}>
+            <BlogPage />
+          </Suspense>
         </main>
         <SiteFooter />
       </div>

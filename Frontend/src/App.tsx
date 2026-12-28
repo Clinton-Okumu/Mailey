@@ -1,10 +1,55 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { AuthView } from './components/AuthView'
-import { Dashboard } from './components/Dashboard'
-import { PublicDocsPage } from './components/PublicDocsPage'
 import { LoadingSpinner } from './components/Spinner'
 import { api, type User } from './lib/api'
 import { setSeo } from './lib/seo'
+
+// The dashboard (and its sub-views) is the bulk of the bundle. Load it lazily
+// so signed-out visitors arriving from the marketing site only download the
+// auth screen, not every dashboard section.
+const Dashboard = lazy(() =>
+  import('./components/Dashboard').then((m) => ({ default: m.Dashboard })),
+)
+const PublicDocsPage = lazy(() =>
+  import('./components/PublicDocsPage').then((m) => ({
+    default: m.PublicDocsPage,
+  })),
+)
+
+const SIGNED_IN_HINT_KEY = 'mailey:signed_in'
+
+function readSignedInHint(): boolean {
+  try {
+    return window.localStorage.getItem(SIGNED_IN_HINT_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function writeSignedInHint(signedIn: boolean) {
+  try {
+    if (signedIn) {
+      window.localStorage.setItem(SIGNED_IN_HINT_KEY, '1')
+    } else {
+      window.localStorage.removeItem(SIGNED_IN_HINT_KEY)
+    }
+  } catch {
+    // storage unavailable (private mode, etc.)
+  }
+}
+
+function BootScreen() {
+  return (
+    <div
+      role="status"
+      aria-busy="true"
+      className="flex min-h-screen items-center justify-center gap-2.5 bg-slate-50 text-sm text-slate-500"
+    >
+      <LoadingSpinner label="Loading Mailey" />
+      Loading Mailey...
+    </div>
+  )
+}
 
 const DOCS_PATH = window.location.pathname.replace(/\/+$/, '').endsWith('/docs')
 const DOCS_QUERY =
@@ -93,13 +138,24 @@ export function App() {
     }
 
     let cancelled = false
+    // Returning signed-in users: start fetching the dashboard chunk in
+    // parallel with the session check instead of after it resolves.
+    if (readSignedInHint()) {
+      void import('./components/Dashboard')
+    }
     api
       .me()
       .then((res) => {
-        if (!cancelled) setUser(res.user)
+        if (!cancelled) {
+          writeSignedInHint(true)
+          setUser(res.user)
+        }
       })
       .catch(() => {
-        if (!cancelled) setUser(null)
+        if (!cancelled) {
+          writeSignedInHint(false)
+          setUser(null)
+        }
       })
       .finally(() => {
         if (!cancelled) setCheckingSession(false)
@@ -116,6 +172,7 @@ export function App() {
     } catch {
       // clear local session regardless
     }
+    writeSignedInHint(false)
     setUser(null)
     setNotice(null)
     setErrorBanner(null)
@@ -191,25 +248,24 @@ export function App() {
     new URLSearchParams(window.location.search).get('reset_token') ?? undefined
 
   if (DOCS_PATH) {
-    return <PublicDocsPage />
+    return (
+      <Suspense fallback={<BootScreen />}>
+        <PublicDocsPage />
+      </Suspense>
+    )
   }
 
   if (checkingSession) {
-    return (
-      <div
-        role="status"
-        aria-busy="true"
-        className="flex min-h-screen items-center justify-center gap-2.5 bg-slate-50 text-sm text-slate-500"
-      >
-        <LoadingSpinner label="Loading Mailey" />
-        Loading Mailey...
-      </div>
-    )
+    return <BootScreen />
   }
 
   if (!user || resetToken) {
     if (DOCS_QUERY && !resetToken) {
-      return <PublicDocsPage />
+      return (
+        <Suspense fallback={<BootScreen />}>
+          <PublicDocsPage />
+        </Suspense>
+      )
     }
     return (
       <AuthView
@@ -217,6 +273,7 @@ export function App() {
         initialNotice={notice}
         initialError={errorBanner}
         onAuthenticated={(authedUser, authNotice, resendAfter) => {
+          writeSignedInHint(true)
           setUser(authedUser)
           setNotice(authNotice ?? null)
           setErrorBanner(null)
@@ -227,14 +284,16 @@ export function App() {
   }
 
   return (
-    <Dashboard
-      user={user}
-      initialNotice={notice}
-      initialError={errorBanner}
-      initialResendCooldown={initialResendCooldown}
-      onUserChange={setUser}
-      onLogout={handleLogout}
-    />
+    <Suspense fallback={<BootScreen />}>
+      <Dashboard
+        user={user}
+        initialNotice={notice}
+        initialError={errorBanner}
+        initialResendCooldown={initialResendCooldown}
+        onUserChange={setUser}
+        onLogout={handleLogout}
+      />
+    </Suspense>
   )
 }
 

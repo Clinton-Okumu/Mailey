@@ -1,18 +1,31 @@
-import { StrictMode } from 'react'
+import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/plus-jakarta-sans'
 import '@fontsource-variable/jetbrains-mono'
 import './index.css'
 import App from './App.tsx'
-import { LegalPage } from './components/LegalPage'
+
+// oxlint-disable-next-line react/only-export-components -- entry file, no exports by design
+const LegalPage = lazy(() => import('./components/LegalPage'))
 
 const pathname = window.location.pathname.replace(/\/+$/, '') || '/'
 
+const legalFallback = (
+  <div className="boot-screen" role="status" aria-busy="true">
+    <span className="boot-spinner" aria-hidden="true" />
+    <span>Loading Mailey…</span>
+  </div>
+)
+
 const root =
   pathname === '/terms' ? (
-    <LegalPage kind="terms" />
+    <Suspense fallback={legalFallback}>
+      <LegalPage kind="terms" />
+    </Suspense>
   ) : pathname === '/privacy' ? (
-    <LegalPage kind="privacy" />
+    <Suspense fallback={legalFallback}>
+      <LegalPage kind="privacy" />
+    </Suspense>
   ) : (
     <App />
   )
