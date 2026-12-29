@@ -3,6 +3,10 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+// Force production semantics so import.meta.env.DEV is false during the
+// prerender pass (matching the built client bundle).
+process.env.NODE_ENV = 'production'
+
 import { createServer } from 'vite'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -12,6 +16,10 @@ const MARKER = '<!--app-html-->'
 
 const vite = await createServer({
   root,
+  // Production mode so import.meta.env matches the built client bundle
+  // (DEV=false); otherwise prerendered markup embeds localhost defaults and
+  // hydration mismatches.
+  mode: 'production',
   server: { middlewareMode: true },
   appType: 'custom',
   logLevel: 'error',

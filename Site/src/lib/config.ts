@@ -2,9 +2,17 @@ export const APP_URL = (
   import.meta.env.VITE_APP_URL || 'https://app.mailey-mail.co.ke'
 ).replace(/\/+$/, '')
 
+// Use a runtime localhost check instead of import.meta.env.DEV: the build-time
+// prerender pass runs through a dev server where DEV is true, which baked
+// localhost URLs into the static HTML and caused React hydration mismatches.
+const isLocalDev =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' ||
+    window.location.hostname === '127.0.0.1')
+
 export const API_URL = (
   import.meta.env.VITE_API_URL ||
-  (import.meta.env.DEV ? 'http://localhost:8080' : 'https://api.mailey-mail.co.ke')
+  (isLocalDev ? 'http://localhost:8080' : 'https://api.mailey-mail.co.ke')
 ).replace(/\/+$/, '')
 
 export const ENDPOINT = `${API_URL}/submit`

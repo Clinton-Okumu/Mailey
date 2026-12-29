@@ -81,7 +81,9 @@ export function SiteFooter() {
           ))}
         </div>
 
-        <p className="footer-copyright">Copyright © {YEAR} Mailey</p>
+        <p className="footer-copyright" suppressHydrationWarning>
+          Copyright © {YEAR} Mailey
+        </p>
       </div>
     </footer>
   )
