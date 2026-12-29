@@ -13,7 +13,12 @@ function normalizePath(pathname: string): string {
   return pathname.replace(/\/+$/, '') || '/'
 }
 
+const isBrowser = typeof window !== 'undefined'
+
 function readLocation(): SiteLocation {
+  if (!isBrowser) {
+    return { path: '/', search: '', hash: '' }
+  }
   return {
     path: normalizePath(window.location.pathname),
     search: window.location.search,
@@ -22,6 +27,15 @@ function readLocation(): SiteLocation {
 }
 
 let currentLocation = readLocation()
+
+/** Set the location used while prerendering each route at build time. */
+export function setServerLocation(pathname: string) {
+  currentLocation = {
+    path: normalizePath(pathname),
+    search: '',
+    hash: '',
+  }
+}
 const listeners = new Set<() => void>()
 
 function emit() {
@@ -38,7 +52,11 @@ function subscribe(listener: () => void): () => void {
 
 /** Reactive location for the marketing site's client-side routes. */
 export function useSiteLocation(): SiteLocation {
-  return useSyncExternalStore(subscribe, () => currentLocation)
+  return useSyncExternalStore(
+    subscribe,
+    () => currentLocation,
+    () => currentLocation,
+  )
 }
 
 /** Whether a pathname is served by this single-page app. */

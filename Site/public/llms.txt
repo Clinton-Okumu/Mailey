@@ -10,22 +10,22 @@
 
 ## Canonical pages
 
-- Home / overview: https://mailey-mail.co.ke/
-- Features: https://mailey-mail.co.ke/features
-- Pricing: https://mailey-mail.co.ke/pricing
-- Contact: https://mailey-mail.co.ke/contact
+- Home / overview: https://www.mailey-mail.co.ke/
+- Features: https://www.mailey-mail.co.ke/features
+- Pricing: https://www.mailey-mail.co.ke/pricing
+- Contact: https://www.mailey-mail.co.ke/contact
 - Documentation: https://app.mailey-mail.co.ke/docs
 - MCP server: https://api.mailey-mail.co.ke/mcp
 - Terms: https://app.mailey-mail.co.ke/terms
 - Privacy: https://app.mailey-mail.co.ke/privacy
-- Sitemap: https://mailey-mail.co.ke/sitemap.xml
+- Sitemap: https://www.mailey-mail.co.ke/sitemap.xml
 
 ## Quick start
 
 Create a form in the Mailey dashboard to get a public access key, then:
 
 ```html
-<form action="https://api.example.com/submit" method="POST">
+<form action="https://api.mailey-mail.co.ke/submit" method="POST">
   <input type="hidden" name="accessKey" value="ml_live_..." />
   <input type="text" name="_gotcha" style="display:none" tabindex="-1" autocomplete="off" />
   <input type="text" name="name" placeholder="Your name" required />

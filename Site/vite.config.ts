@@ -11,6 +11,9 @@ const SEO_END = '<!-- seo:end -->'
 function seoPlugin(): Plugin {
   return {
     name: 'mailey-seo',
+    // Only run during `vite build`; prerender uses a dev server and must not
+    // have closeBundle rewrite the per-route HTML from index.html.
+    apply: 'build',
     transformIndexHtml(html) {
       return html.replace(
         '<!--seo-->',

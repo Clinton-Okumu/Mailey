@@ -1,6 +1,6 @@
 import { FAQS } from '../data/faqs.ts'
 
-export const SITE_ORIGIN = 'https://mailey-mail.co.ke'
+export const SITE_ORIGIN = 'https://www.mailey-mail.co.ke'
 export const SITE_NAME = 'Mailey'
 export const SITE_APP_URL = 'https://app.mailey-mail.co.ke'
 export const SITE_DOCS_URL = `${SITE_APP_URL}/docs`
@@ -23,21 +23,21 @@ export const ROUTE_SEO: Record<string, RouteSeo> = {
     path: '/',
     title: 'Mailey — Free Form-to-Email Backend for Static Sites',
     description:
-      'Collect form submissions on any static site or AI-built app and get clean email notifications. Free forever — 250 submissions/month, Inbox, Leads pipeline, and MCP for AI agents. No backend code.',
+      'Collect form submissions on any static site or AI app and get clean email notifications. Free forever — 250 submissions/month, Inbox, Leads & MCP for AI agents.',
     robots: DEFAULT_ROBOTS,
   },
   '/features': {
     path: '/features',
     title: 'Features — Form Backend, Spam Protection & AI Triage | Mailey',
     description:
-      'Explore Mailey: no backend code, copy-paste HTML and JavaScript snippets, domain locking, honeypot spam protection, optional AI triage, CSV exports, and a hosted MCP server for AI agents.',
+      'Explore Mailey: copy-paste snippets, domain locking, honeypot spam protection, optional AI triage, CSV exports, and a hosted MCP server for AI agents.',
     robots: DEFAULT_ROBOTS,
   },
   '/pricing': {
     path: '/pricing',
     title: 'Pricing — Free Form-to-Email Backend | Mailey',
     description:
-      'Start free with 250 submissions every month and unlimited forms. Compare Mailey pricing for higher limits, team collaboration, webhooks, and advanced protection.',
+      'Start free with 250 submissions every month and unlimited forms. Compare Mailey pricing for higher limits, team collaboration, and webhooks.',
     robots: DEFAULT_ROBOTS,
   },
   '/contact': {

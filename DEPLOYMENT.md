@@ -73,8 +73,8 @@ VITE_APP_URL=https://app.mailey-mail.co.ke
 VITE_CONTACT_ACCESS_KEY=ml_live_5357c0648eab5f15d6d55c1fcd91acdd
 ```
 
-3. Add domain `mailey-mail.co.ke` (and optionally redirect `www.mailey-mail.co.ke` to the apex).
-4. `Site/vercel.json` supplies the SPA fallback (`/features`, `/pricing`, `/contact`, `/blog`).
+3. Add domain `www.mailey-mail.co.ke` as the primary domain and redirect the apex `mailey-mail.co.ke` to `www` — canonical URLs, sitemap, robots, OG tags, and `llms.txt` all use `https://www.mailey-mail.co.ke`.
+4. `Site/vercel.json` supplies the SPA fallback (`/features`, `/pricing`, `/contact`, `/blog`). `pnpm build` runs `scripts/prerender.mjs` after Vite build, injecting prerendered markup into each route's static HTML for crawlers (full content in the initial HTML, hydrated by React in the browser).
 
 ## 5. Vercel — dashboard
 
@@ -124,7 +124,7 @@ Preview deployments get `*.vercel.app` URLs, which are not in the backend CORS a
 
 ## 7. DNS summary
 
-- `mailey-mail.co.ke` / `www` → Vercel (Site project)
+- `www.mailey-mail.co.ke` → Vercel (Site project, primary); `mailey-mail.co.ke` → redirects to www
 - `app.mailey-mail.co.ke` → Vercel (Frontend project)
 - `admin.mailey-mail.co.ke` → Vercel (Admin project; usually `CNAME admin → cname.vercel-dns.com`)
 - `api.mailey-mail.co.ke` → Orkestr custom domain

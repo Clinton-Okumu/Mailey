@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { useEffect } from 'react'
 import { applyRouteSeo } from './lib/seo'
 import './App.css'
 import { SiteHeader } from './components/SiteHeader'
@@ -11,19 +11,10 @@ import { Faq } from './sections/Faq'
 import { Hosts } from './sections/Hosts'
 import { FinalCta } from './sections/FinalCta'
 
-// Secondary pages load on demand so the home page doesn't pay for them.
-const FeaturesPage = lazy(() =>
-  import('./sections/FeaturesPage').then((m) => ({ default: m.FeaturesPage })),
-)
-const PricingPage = lazy(() =>
-  import('./sections/PricingPage').then((m) => ({ default: m.PricingPage })),
-)
-const ContactPage = lazy(() =>
-  import('./sections/ContactPage').then((m) => ({ default: m.ContactPage })),
-)
-const BlogPage = lazy(() =>
-  import('./sections/BlogPage').then((m) => ({ default: m.BlogPage })),
-)
+import { FeaturesPage } from './sections/FeaturesPage'
+import { PricingPage } from './sections/PricingPage'
+import { ContactPage } from './sections/ContactPage'
+import { BlogPage } from './sections/BlogPage'
 import {
   applyLocationScroll,
   handleInternalLinkClick,
@@ -57,9 +48,7 @@ function App() {
       <div className="page" id="top">
         <SiteHeader />
         <main>
-          <Suspense fallback={null}>
-            <FeaturesPage />
-          </Suspense>
+          <FeaturesPage />
         </main>
         <SiteFooter />
       </div>
@@ -71,9 +60,7 @@ function App() {
       <div className="page" id="top">
         <SiteHeader />
         <main>
-          <Suspense fallback={null}>
-            <PricingPage />
-          </Suspense>
+          <PricingPage />
         </main>
         <SiteFooter />
       </div>
@@ -85,9 +72,7 @@ function App() {
       <div className="page" id="top">
         <SiteHeader />
         <main>
-          <Suspense fallback={null}>
-            <ContactPage />
-          </Suspense>
+          <ContactPage />
         </main>
         <SiteFooter />
       </div>
@@ -99,9 +84,7 @@ function App() {
       <div className="page" id="top">
         <SiteHeader />
         <main>
-          <Suspense fallback={null}>
-            <BlogPage />
-          </Suspense>
+          <BlogPage />
         </main>
         <SiteFooter />
       </div>

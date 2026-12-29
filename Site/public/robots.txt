@@ -41,4 +41,4 @@ Allow: /
 User-agent: Amazonbot
 Allow: /
 
-Sitemap: https://mailey-mail.co.ke/sitemap.xml
+Sitemap: https://www.mailey-mail.co.ke/sitemap.xml

@@ -45,8 +45,8 @@ export function SiteHeader() {
             type="button"
             className="menu-button"
             {...({
-              popovertarget: 'site-menu',
-              popovertargetaction: 'toggle',
+              popoverTarget: 'site-menu',
+              popoverTargetAction: 'toggle',
             } as Record<string, string>)}
             aria-controls="site-menu"
           >
