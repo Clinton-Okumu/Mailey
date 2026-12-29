@@ -200,9 +200,9 @@ export function SecurityPage() {
         : '—',
       hint: data
         ? quotaLimit > 0
-          ? `${formatPct(quotaPct)}% of the combined monthly form quota is used`
-          : 'No forms with a monthly quota yet'
-        : 'Monthly quota across all forms',
+          ? `${formatPct(quotaPct)}% of the combined monthly account quota is used`
+          : 'No accounts with a monthly quota yet'
+        : 'Monthly quota across all accounts',
       progress: data
         ? quotaLimit > 0
           ? Math.min(100, quotaPct)

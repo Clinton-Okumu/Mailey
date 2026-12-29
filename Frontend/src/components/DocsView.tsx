@@ -639,7 +639,7 @@ Accept: application/json
                 ['413', 'Request body exceeds the 128 KB limit.'],
                 [
                   '429',
-                  'IP/key rate limit exceeded or 30-day monthly quota reached.',
+                  'IP/key rate limit exceeded or the account\'s 30-day monthly quota reached.',
                 ],
                 [
                   '502',
@@ -1239,8 +1239,10 @@ curl -X DELETE "${API_BASE_URL}/api/v1/api-tokens/<token-id>" \
 
             <H2>429 Too many requests</H2>
             <P>
-              You hit the per-IP/key rate limit or the form&apos;s 30-day monthly
-              quota. Quotas reset lazily after 30 days from the last reset date.
+              You hit the per-IP/key rate limit or your account&apos;s 30-day
+              monthly submission quota (250/month on the free plan, shared across
+              all forms). Quotas reset lazily after 30 days from the last reset
+              date.
             </P>
 
             <H2>401 Invalid accessKey</H2>

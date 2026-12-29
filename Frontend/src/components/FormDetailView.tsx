@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { API_BASE_URL, api, ApiError, type AccessKey } from '../lib/api'
+import { API_BASE_URL, api, ApiError, type AccessKey, type User } from '../lib/api'
 import { buildFormAgentPrompt } from '../lib/agentPrompt'
 import {
   buildSnippet,
@@ -11,6 +11,7 @@ import { CodeBlock, type CodeLanguage } from './CodeBlock'
 import { ModalDialog } from './ModalDialog'
 
 interface FormDetailViewProps {
+  user: User
   accessKey: AccessKey
   sendingTest: boolean
   onBack: () => void
@@ -47,6 +48,7 @@ function formatResetDate(lastResetAt: string): string {
 }
 
 export function FormDetailView({
+  user,
   accessKey,
   sendingTest,
   onBack,
@@ -155,7 +157,7 @@ export function FormDetailView({
   const pct = Math.min(
     100,
     Math.round(
-      (accessKey.monthly_count / Math.max(1, accessKey.monthly_limit)) * 100,
+      ((user.monthly_count ?? 0) / Math.max(1, user.monthly_limit || 250)) * 100,
     ),
   )
 
@@ -343,18 +345,21 @@ export function FormDetailView({
             </div>
           </div>
 
-          {/* 30-day quota bar */}
+          {/* Account-wide 30-day quota bar */}
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-semibold text-slate-800">
-                30-Day Delivery Quota
+                30-Day Delivery Quota{' '}
+                <span className="font-normal text-slate-500">
+                  (shared across all forms)
+                </span>
               </span>
               <div className="flex items-center gap-3">
                 <span className="text-slate-400">
-                  Resets {formatResetDate(accessKey.last_reset_at)}
+                  Resets {formatResetDate(user.quota_reset_at)}
                 </span>
                 <span className="font-mono font-semibold text-slate-900">
-                  {accessKey.monthly_count} / {accessKey.monthly_limit} ({pct}%)
+                  {user.monthly_count} / {user.monthly_limit} ({pct}%)
                 </span>
               </div>
             </div>

@@ -50,6 +50,9 @@ type User struct {
 	EmailPrefs                 EmailPrefs `json:"email_prefs"`
 	IsAdmin                    bool       `json:"is_admin"`
 	IsSuspended                bool       `json:"is_suspended"`
+	MonthlyCount               int        `json:"monthly_count"`
+	MonthlyLimit               int        `json:"monthly_limit"`
+	QuotaResetAt               time.Time  `json:"quota_reset_at"`
 	CreatedAt                  time.Time  `json:"created_at"`
 	TokenVersion               int        `json:"-"`
 }
@@ -110,6 +113,9 @@ func scanUser(row pgx.Row) (*User, error) {
 		&u.TokenVersion,
 		&u.IsAdmin,
 		&u.IsSuspended,
+		&u.MonthlyCount,
+		&u.MonthlyLimit,
+		&u.QuotaResetAt,
 	)
 	if err != nil {
 		return nil, err
@@ -124,12 +130,15 @@ func scanUser(row pgx.Row) (*User, error) {
 	if u.AccountType == "" {
 		u.AccountType = "personal"
 	}
+	if u.MonthlyLimit <= 0 {
+		u.MonthlyLimit = 250
+	}
 	u.HasPassword = u.PasswordHash != ""
 	u.HasGoogle = u.GoogleSub != nil && *u.GoogleSub != ""
 	return &u, nil
 }
 
-const userSelectCols = `id, email, COALESCE(password_hash, '') AS password_hash, email_verified, verification_token, verification_token_expires_at, verification_sent_at, password_reset_sent_at, plan, referral_source, account_type, google_sub, full_name, timezone, email_prefs, created_at, token_version, is_admin, is_suspended`
+const userSelectCols = `id, email, COALESCE(password_hash, '') AS password_hash, email_verified, verification_token, verification_token_expires_at, verification_sent_at, password_reset_sent_at, plan, referral_source, account_type, google_sub, full_name, timezone, email_prefs, created_at, token_version, is_admin, is_suspended, monthly_count, monthly_limit, quota_reset_at`
 
 // hashVerificationToken stores only a SHA-256 hash of email-verification
 // tokens, mirroring password-reset token handling.

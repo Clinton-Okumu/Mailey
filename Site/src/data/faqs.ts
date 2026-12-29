@@ -1,11 +1,11 @@
 export const FAQS = [
   {
     q: 'Is this service really free?',
-    a: 'Yes. Every form includes 250 email deliveries per 30-day period on the free plan, with no credit card required. Quotas reset every 30 days and failed deliveries roll the slot back automatically.',
+    a: 'Yes. Every account includes 250 email deliveries per 30-day period on the free plan, shared across all of your forms, with no credit card required. Quotas reset every 30 days and failed deliveries roll the slot back automatically.',
   },
   {
     q: 'What are the limits of the free plan?',
-    a: 'Each form includes 250 submissions per month, a 128 KB request body cap, spam protection, the Inbox, and the Leads pipeline. Create one form per website or form type.',
+    a: 'Your account includes 250 submissions per month shared across all forms, a 128 KB request body cap, spam protection, the Inbox, and the Leads pipeline. Create as many forms as you need for your websites.',
   },
   {
     q: 'My Access Key is publicly available. What should I do?',

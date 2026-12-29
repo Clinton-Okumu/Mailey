@@ -1,10 +1,10 @@
 import { useState, type MouseEvent as ReactMouseEvent } from 'react'
-import type { AccessKey } from '../lib/api'
+import type { AccessKey, User } from '../lib/api'
 import { buildDashboardUrl } from '../lib/dashboardNav'
 import { LoadingSpinner } from './Spinner'
 
 interface FormsViewProps {
-  userId: string
+  user: User
   keys: AccessKey[]
   loading: boolean
   onCreateForm: () => void
@@ -17,7 +17,7 @@ interface FormsViewProps {
 type SortOption = 'recent' | 'submissions' | 'name'
 
 export function FormsView({
-  userId,
+  user,
   keys,
   loading,
   onCreateForm,
@@ -26,7 +26,7 @@ export function FormsView({
   onDeleteForm,
   onOpenGuide,
 }: FormsViewProps) {
-  const starStorageKey = `mailey:starred_forms:${userId}`
+  const starStorageKey = `mailey:starred_forms:${user.id}`
   const [starredIds, setStarredIds] = useState<string[]>(() => {
     try {
       const raw = window.localStorage.getItem(starStorageKey)
@@ -77,7 +77,21 @@ export function FormsView({
     onEditForm(key)
   }
 
-  const total30Day = keys.reduce((acc, k) => acc + k.monthly_count, 0)
+  const accountQuotaPct = Math.min(
+    100,
+    Math.round(
+      ((user.monthly_count ?? 0) / Math.max(1, user.monthly_limit || 250)) *
+        100,
+    ),
+  )
+  const quotaResetLabel = (() => {
+    const base = new Date(user.quota_reset_at)
+    if (Number.isNaN(base.getTime())) return 'every 30 days'
+    return new Date(base.getTime() + 30 * 24 * 60 * 60 * 1000).toLocaleDateString(
+      undefined,
+      { month: 'short', day: 'numeric', year: 'numeric' },
+    )
+  })()
 
   const filtered = keys
     .filter((k) => {
@@ -113,20 +127,31 @@ export function FormsView({
         </p>
       </div>
 
-      {/* 30-day submissions card */}
+      {/* Account-wide 30-day submissions card */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-sm font-bold text-slate-900">
-            Submissions, last 30 days
+            Submissions this period
           </h3>
           <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
-            Stateless counter
+            Account-wide
           </span>
         </div>
         <p className="mt-2 text-sm font-medium text-slate-800">
-          {total30Day === 0
-            ? 'No submissions counted in the last 30 days'
-            : `${total30Day} ${total30Day === 1 ? 'submission' : 'submissions'} delivered across ${keys.length} ${keys.length === 1 ? 'form' : 'forms'}`}
+          {(user.monthly_count ?? 0).toLocaleString()} /{' '}
+          {(user.monthly_limit || 250).toLocaleString()} submissions used across{' '}
+          {keys.length} {keys.length === 1 ? 'form' : 'forms'}
+        </p>
+        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+          <div
+            className={`h-full rounded-full transition-all ${
+              accountQuotaPct >= 90 ? 'bg-red-500' : 'bg-slate-900'
+            }`}
+            style={{ width: `${accountQuotaPct}%` }}
+          />
+        </div>
+        <p className="mt-1 text-xs text-slate-500">
+          Resets {quotaResetLabel} · shared across all your forms.
         </p>
         <p className="mt-1 text-xs text-slate-500">
           Need help wiring your static HTML form? Check the{' '}
@@ -230,7 +255,7 @@ export function FormsView({
                 ? 'Paused'
                 : key.monthly_count === 0
                   ? 'No traffic'
-                  : `${key.monthly_count} / ${key.monthly_limit}`
+                  : `${key.monthly_count} ${key.monthly_count === 1 ? 'submission' : 'submissions'} this period`
 
               return (
                 <li
@@ -398,7 +423,7 @@ export function FormsView({
                   ? 'Paused'
                   : key.monthly_count === 0
                     ? 'No traffic'
-                    : `${key.monthly_count} / ${key.monthly_limit}`
+                    : `${key.monthly_count} ${key.monthly_count === 1 ? 'submission' : 'submissions'} this period`
 
                 return (
                   <tr

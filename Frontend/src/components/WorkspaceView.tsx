@@ -34,11 +34,9 @@ export function WorkspaceView({
   const [selectedPlan, setSelectedPlan] = useState<PlanId>('free')
 
   const workspaceName = user.email.split('@')[0] || 'Personal'
-  const totalSubmissions = keys.reduce((sum, k) => sum + k.monthly_count, 0)
-  const totalCapacity = Math.max(
-    250,
-    keys.reduce((sum, k) => sum + k.monthly_limit, 0),
-  )
+  // Monthly submission quota is account-wide (shared across all forms).
+  const totalSubmissions = user.monthly_count ?? 0
+  const totalCapacity = Math.max(1, user.monthly_limit || 250)
   const aiEnabledCount = keys.filter((k) => k.ai_enabled).length
   const allDomains = Array.from(
     new Set(keys.flatMap((k) => k.allowed_domains)),
@@ -316,7 +314,8 @@ export function WorkspaceView({
               This period&apos;s usage
             </h3>
             <p className="mt-0.5 text-xs text-slate-500">
-              Rolling 30-day counter per form key (resets automatically).
+              Rolling 30-day counter for your account — shared across all
+              forms and reset automatically.
             </p>
 
             <div className="mt-5 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">

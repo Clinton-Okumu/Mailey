@@ -251,8 +251,8 @@ func (s *AdminStore) ListUsage(ctx context.Context, query string, limit, offset 
 		SELECT
 			u.id, u.email, u.full_name, u.account_type, u.plan, u.is_suspended,
 			(SELECT COUNT(*) FROM access_keys ak WHERE ak.user_id = u.id),
-			(SELECT COALESCE(SUM(ak.monthly_count), 0) FROM access_keys ak WHERE ak.user_id = u.id),
-			(SELECT COALESCE(SUM(ak.monthly_limit), 0) FROM access_keys ak WHERE ak.user_id = u.id),
+			u.monthly_count,
+			u.monthly_limit,
 			(SELECT COUNT(*) FROM submissions s WHERE s.user_id = u.id),
 			(SELECT COUNT(*) FROM submissions s WHERE s.user_id = u.id AND s.created_at >= date_trunc('month', now()))
 		FROM users u
@@ -592,8 +592,8 @@ func (s *AdminStore) SecurityOverview(ctx context.Context) (SecurityOverview, er
 	var out SecurityOverview
 	err := s.db.QueryRow(ctx, `
 		SELECT
-			(SELECT COALESCE(SUM(monthly_count), 0) FROM access_keys),
-			(SELECT COALESCE(SUM(monthly_limit), 0) FROM access_keys),
+			(SELECT COALESCE(SUM(monthly_count), 0) FROM users),
+			(SELECT COALESCE(SUM(monthly_limit), 0) FROM users),
 			(SELECT COUNT(*) FROM submissions WHERE created_at >= date_trunc('month', now())),
 			(SELECT COUNT(*) FROM submissions),
 			(SELECT COUNT(*) FROM submissions WHERE is_spam = true),

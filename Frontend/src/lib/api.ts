@@ -24,6 +24,9 @@ export interface User {
   full_name: string
   timezone: string
   email_prefs: EmailPrefs
+  monthly_count: number
+  monthly_limit: number
+  quota_reset_at: string
   created_at: string
 }
 

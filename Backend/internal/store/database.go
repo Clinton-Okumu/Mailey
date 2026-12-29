@@ -70,6 +70,9 @@ CREATE TABLE IF NOT EXISTS users (
     token_version INT NOT NULL DEFAULT 0,
     is_admin BOOLEAN NOT NULL DEFAULT false,
     is_suspended BOOLEAN NOT NULL DEFAULT false,
+    monthly_count INT NOT NULL DEFAULT 0,
+    monthly_limit INT NOT NULL DEFAULT 250,
+    quota_reset_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -110,6 +113,31 @@ CREATE TABLE IF NOT EXISTS access_keys (
 ALTER TABLE access_keys ADD COLUMN IF NOT EXISTS auto_track_leads BOOLEAN NOT NULL DEFAULT false;
 
 CREATE INDEX IF NOT EXISTS idx_access_keys_public_key ON access_keys(public_key);
+
+-- Account-wide submission quota (250/month shared across all forms). Runs once
+-- on databases created before account quotas existed: adds the columns and
+-- seeds the account counter from the forms' current-period usage.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'users'
+          AND column_name = 'monthly_count'
+    ) THEN
+        ALTER TABLE users ADD COLUMN monthly_count INT NOT NULL DEFAULT 0;
+        ALTER TABLE users ADD COLUMN monthly_limit INT NOT NULL DEFAULT 250;
+        ALTER TABLE users ADD COLUMN quota_reset_at TIMESTAMPTZ NOT NULL DEFAULT now();
+        UPDATE users u
+        SET monthly_count = LEAST(COALESCE((
+                SELECT SUM(ak.monthly_count) FROM access_keys ak
+                WHERE ak.user_id = u.id AND now() - ak.last_reset_at < interval '30 days'
+            ), 0), 250),
+            quota_reset_at = COALESCE((
+                SELECT MAX(ak.last_reset_at) FROM access_keys ak WHERE ak.user_id = u.id
+            ), now());
+    END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS submissions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

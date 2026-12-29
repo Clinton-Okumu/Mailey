@@ -139,20 +139,21 @@ func (h *SubmitHandler) HandleSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 5. Quota Pre-Check & Lazy 30-Day Reset
-	if time.Since(keyRecord.LastResetAt) >= 30*24*time.Hour {
-		reset, err := h.keys.ResetQuotaIfExpired(r.Context(), keyRecord.ID)
+	// 5. Account-Wide Quota Pre-Check & Lazy 30-Day Reset
+	// The monthly quota is shared by every form owned by the account.
+	if keyRecord.OwnerQuotaResetAt.IsZero() || time.Since(keyRecord.OwnerQuotaResetAt) >= 30*24*time.Hour {
+		reset, err := h.keys.ResetUserQuotaIfExpired(r.Context(), keyRecord.UserID)
 		if err != nil {
-			h.logger.Error("reset expired quota failed", "key_id", keyRecord.ID, "error", err)
+			h.logger.Error("reset expired quota failed", "user_id", keyRecord.UserID, "error", err)
 			utils.WriteSubmissionError(w, r, http.StatusInternalServerError, "Could not process submission.")
 			return
 		}
 		if reset {
-			keyRecord.MonthlyCount = 0
+			keyRecord.OwnerMonthlyCount = 0
 		}
 	}
-	if keyRecord.MonthlyCount >= keyRecord.MonthlyLimit {
-		utils.WriteSubmissionError(w, r, http.StatusTooManyRequests, "Monthly submission quota reached for this form.")
+	if keyRecord.OwnerMonthlyCount >= keyRecord.OwnerMonthlyLimit {
+		utils.WriteSubmissionError(w, r, http.StatusTooManyRequests, "Monthly submission quota reached for this account.")
 		return
 	}
 
@@ -260,15 +261,19 @@ func (h *SubmitHandler) HandleSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 9. Atomic Quota Commit & Dispatch
-	committed, err := h.keys.IncrementQuota(r.Context(), keyRecord.ID)
+	committed, err := h.keys.IncrementUserQuota(r.Context(), keyRecord.UserID)
 	if err != nil {
-		h.logger.Error("increment quota failed", "key_id", keyRecord.ID, "error", err)
+		h.logger.Error("increment quota failed", "user_id", keyRecord.UserID, "error", err)
 		utils.WriteSubmissionError(w, r, http.StatusInternalServerError, "Could not process submission.")
 		return
 	}
 	if !committed {
-		utils.WriteSubmissionError(w, r, http.StatusTooManyRequests, "Monthly submission quota reached for this form.")
+		utils.WriteSubmissionError(w, r, http.StatusTooManyRequests, "Monthly submission quota reached for this account.")
 		return
+	}
+	// Per-form counter is for dashboard display only (no limit enforcement).
+	if err := h.keys.IncrementKeyUsage(r.Context(), keyRecord.ID); err != nil {
+		h.logger.Warn("increment per-form usage failed", "key_id", keyRecord.ID, "error", err)
 	}
 
 	err = h.mailer.Send(r.Context(), mailer.EmailMessage{
@@ -282,7 +287,8 @@ func (h *SubmitHandler) HandleSubmit(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.logger.Error("mail dispatch failed; rolling back quota", "key_id", keyRecord.ID, "error", err)
 		rbCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		_ = h.keys.DecrementQuota(rbCtx, keyRecord.ID)
+		_ = h.keys.DecrementUserQuota(rbCtx, keyRecord.UserID)
+		_ = h.keys.DecrementKeyUsage(rbCtx, keyRecord.ID)
 		cancel()
 		utils.WriteSubmissionError(w, r, http.StatusBadGateway, "Unable to deliver submission right now. Please try again.")
 		return

@@ -949,8 +949,8 @@ func (h *AdminHandler) HandleListStorage(w http.ResponseWriter, r *http.Request)
 }
 
 // HandleFreeUserSpace deletes all of a user's stored usage data (submissions
-// and leads, all-time) and resets their monthly quota counters, then vacuums
-// both tables to reclaim space.
+// and leads, all-time) and resets their account-wide monthly quota counter,
+// then vacuums both tables to reclaim space.
 func (h *AdminHandler) HandleFreeUserSpace(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	userID := strings.TrimSpace(r.PathValue("id"))
@@ -987,8 +987,8 @@ func (h *AdminHandler) HandleFreeUserSpace(w http.ResponseWriter, r *http.Reques
 		"deleted_leads":       deletedLeads,
 		"reset_forms":         resetForms,
 		"message": fmt.Sprintf(
-			"Deleted %d submission(s) and %d lead(s), and reset %d form quota counter(s).",
-			deletedSubs, deletedLeads, resetForms,
+			"Deleted %d submission(s) and %d lead(s), and reset the account's monthly quota.",
+			deletedSubs, deletedLeads,
 		),
 	})
 }

@@ -261,10 +261,10 @@ export function StoragePage() {
           Per-user storage
         </h2>
         <p className="mt-1 text-sm text-slate-500">
-          Approximate stored bytes for each user’s rows, plus their monthly
-          quota consumption. Free space clears all-time stored submissions and
-          leads and resets monthly quota counters so the database and the
-          Resend-linked allowance are freed.
+          Approximate stored bytes for each user’s rows, plus their account
+          monthly quota consumption. Free space clears all-time stored
+          submissions and leads and resets the account quota so the database
+          and the Resend-linked allowance are freed.
         </p>
 
         {notice && (
@@ -341,11 +341,12 @@ export function StoragePage() {
         <div className="space-y-4">
           <p className="text-sm text-slate-600">
             This permanently deletes all of their stored usage data — every
-            submission and lead, across all time — and resets the monthly quota
-            counters on their forms. Forms, API tokens, and the account itself
-            are kept. Postgres pages are vacuumed for reuse and the monthly
-            allowance that counts toward the shared Resend cap is freed
-            (Resend’s own monthly counter is not reset).
+            submission and lead, across all time — and resets the account's
+            monthly quota counter (and per-form display counters). Forms, API
+            tokens, and the account itself are kept. Postgres pages are
+            vacuumed for reuse and the monthly allowance that counts toward the
+            shared Resend cap is freed (Resend’s own monthly counter is not
+            reset).
           </p>
           <div className="flex items-center justify-end gap-2">
             <button

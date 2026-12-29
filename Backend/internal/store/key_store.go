@@ -30,6 +30,9 @@ type AccessKeyWithOwner struct {
 	OwnerEmailVerified bool
 	OwnerSuspended     bool
 	OwnerPlan          string
+	OwnerMonthlyCount  int
+	OwnerMonthlyLimit  int
+	OwnerQuotaResetAt  time.Time
 }
 
 type KeyUpdate struct {
@@ -48,9 +51,13 @@ type KeyStore interface {
 	RotatePublicKey(ctx context.Context, userID, keyID, newPublicKey string) (*AccessKey, error)
 	DeleteKey(ctx context.Context, userID, keyID string) error
 	GetKeyForSubmission(ctx context.Context, publicKey string) (*AccessKeyWithOwner, error)
-	ResetQuotaIfExpired(ctx context.Context, keyID string) (bool, error)
-	IncrementQuota(ctx context.Context, keyID string) (bool, error)
-	DecrementQuota(ctx context.Context, keyID string) error
+	// Account-wide monthly quota (shared across all of a user's forms).
+	ResetUserQuotaIfExpired(ctx context.Context, userID string) (bool, error)
+	IncrementUserQuota(ctx context.Context, userID string) (bool, error)
+	DecrementUserQuota(ctx context.Context, userID string) error
+	// Per-form usage counters (display/analytics only; no limit enforcement).
+	IncrementKeyUsage(ctx context.Context, keyID string) error
+	DecrementKeyUsage(ctx context.Context, keyID string) error
 }
 
 type PostgresKeyStore struct {
@@ -302,7 +309,8 @@ func (s *PostgresKeyStore) GetKeyForSubmission(ctx context.Context, publicKey st
 	query := `
 		SELECT ak.id, ak.user_id, ak.label, ak.public_key, ak.recipient_email, ak.allowed_domains,
 		       ak.monthly_count, ak.monthly_limit, ak.last_reset_at, ak.ai_enabled, ak.auto_track_leads, ak.is_active, ak.created_at,
-		       u.email_verified, u.is_suspended, u.plan
+		       u.email_verified, u.is_suspended, u.plan,
+		       u.monthly_count, u.monthly_limit, u.quota_reset_at
 		FROM access_keys ak
 		JOIN users u ON u.id = ak.user_id
 		WHERE ak.public_key = $1
@@ -325,6 +333,9 @@ func (s *PostgresKeyStore) GetKeyForSubmission(ctx context.Context, publicKey st
 		&k.OwnerEmailVerified,
 		&k.OwnerSuspended,
 		&k.OwnerPlan,
+		&k.OwnerMonthlyCount,
+		&k.OwnerMonthlyLimit,
+		&k.OwnerQuotaResetAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
@@ -338,41 +349,71 @@ func (s *PostgresKeyStore) GetKeyForSubmission(ctx context.Context, publicKey st
 	return &k, nil
 }
 
-// ResetQuotaIfExpired lazily resets monthly_count to 0 if 30+ days have elapsed since last_reset_at.
-func (s *PostgresKeyStore) ResetQuotaIfExpired(ctx context.Context, keyID string) (bool, error) {
-	query := `
-		UPDATE access_keys
-		SET monthly_count = 0, last_reset_at = now()
-		WHERE id = $1 AND now() - last_reset_at >= interval '30 days'
-	`
-	tag, err := s.db.Exec(ctx, query, keyID)
+// ResetUserQuotaIfExpired lazily resets the account-wide monthly quota (and
+// the per-form display counters) once 30 days have elapsed since quota_reset_at.
+func (s *PostgresKeyStore) ResetUserQuotaIfExpired(ctx context.Context, userID string) (bool, error) {
+	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return false, err
 	}
-	return tag.RowsAffected() > 0, nil
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	tag, err := tx.Exec(ctx, `
+		UPDATE users
+		SET monthly_count = 0, quota_reset_at = now()
+		WHERE id = $1 AND now() - quota_reset_at >= interval '30 days'
+	`, userID)
+	if err != nil {
+		return false, err
+	}
+	if tag.RowsAffected() == 0 {
+		return false, nil
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE access_keys
+		SET monthly_count = 0, last_reset_at = now()
+		WHERE user_id = $1
+	`, userID); err != nil {
+		return false, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
-// IncrementQuota atomically increments monthly_count only when below monthly_limit.
-func (s *PostgresKeyStore) IncrementQuota(ctx context.Context, keyID string) (bool, error) {
-	query := `
-		UPDATE access_keys
+// IncrementUserQuota atomically increments the account-wide monthly counter
+// only while it is below the account limit.
+func (s *PostgresKeyStore) IncrementUserQuota(ctx context.Context, userID string) (bool, error) {
+	tag, err := s.db.Exec(ctx, `
+		UPDATE users
 		SET monthly_count = monthly_count + 1
 		WHERE id = $1 AND monthly_count < monthly_limit
-	`
-	tag, err := s.db.Exec(ctx, query, keyID)
+	`, userID)
 	if err != nil {
 		return false, err
 	}
 	return tag.RowsAffected() == 1, nil
 }
 
-// DecrementQuota rolls back a previously incremented quota slot on transient mail delivery failure.
-func (s *PostgresKeyStore) DecrementQuota(ctx context.Context, keyID string) error {
-	query := `
-		UPDATE access_keys
+// DecrementUserQuota rolls back an account quota slot on failed mail dispatch.
+func (s *PostgresKeyStore) DecrementUserQuota(ctx context.Context, userID string) error {
+	_, err := s.db.Exec(ctx, `
+		UPDATE users
 		SET monthly_count = GREATEST(monthly_count - 1, 0)
 		WHERE id = $1
-	`
-	_, err := s.db.Exec(ctx, query, keyID)
+	`, userID)
+	return err
+}
+
+// IncrementKeyUsage bumps the per-form display counter (no limit check).
+func (s *PostgresKeyStore) IncrementKeyUsage(ctx context.Context, keyID string) error {
+	_, err := s.db.Exec(ctx, `UPDATE access_keys SET monthly_count = monthly_count + 1 WHERE id = $1`, keyID)
+	return err
+}
+
+// DecrementKeyUsage rolls back the per-form display counter on failed dispatch.
+func (s *PostgresKeyStore) DecrementKeyUsage(ctx context.Context, keyID string) error {
+	_, err := s.db.Exec(ctx, `UPDATE access_keys SET monthly_count = GREATEST(monthly_count - 1, 0) WHERE id = $1`, keyID)
 	return err
 }

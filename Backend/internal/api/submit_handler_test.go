@@ -51,25 +51,38 @@ func (m *mockKeyStore) GetKeyForSubmission(_ context.Context, publicKey string) 
 	copyKey := *m.key
 	return &copyKey, nil
 }
-func (m *mockKeyStore) ResetQuotaIfExpired(context.Context, string) (bool, error) {
+func (m *mockKeyStore) ResetUserQuotaIfExpired(context.Context, string) (bool, error) {
 	m.resetCalls++
 	if m.key != nil {
+		m.key.OwnerMonthlyCount = 0
 		m.key.MonthlyCount = 0
 	}
 	return true, nil
 }
-func (m *mockKeyStore) IncrementQuota(context.Context, string) (bool, error) {
+func (m *mockKeyStore) IncrementUserQuota(context.Context, string) (bool, error) {
 	m.incrementCalls++
 	if !m.allowIncrement {
 		return false, nil
 	}
 	if m.key != nil {
-		m.key.MonthlyCount++
+		m.key.OwnerMonthlyCount++
 	}
 	return true, nil
 }
-func (m *mockKeyStore) DecrementQuota(context.Context, string) error {
+func (m *mockKeyStore) DecrementUserQuota(context.Context, string) error {
 	m.decrementCalls++
+	if m.key != nil && m.key.OwnerMonthlyCount > 0 {
+		m.key.OwnerMonthlyCount--
+	}
+	return nil
+}
+func (m *mockKeyStore) IncrementKeyUsage(context.Context, string) error {
+	if m.key != nil {
+		m.key.MonthlyCount++
+	}
+	return nil
+}
+func (m *mockKeyStore) DecrementKeyUsage(context.Context, string) error {
 	if m.key != nil && m.key.MonthlyCount > 0 {
 		m.key.MonthlyCount--
 	}
@@ -118,6 +131,9 @@ func baseKey() *store.AccessKeyWithOwner {
 		},
 		OwnerEmailVerified: true,
 		OwnerPlan:          "free",
+		OwnerMonthlyCount:  0,
+		OwnerMonthlyLimit:  250,
+		OwnerQuotaResetAt:  time.Now(),
 	}
 }
 
@@ -421,5 +437,68 @@ func TestHumanizeFieldLabel(t *testing.T) {
 		if got := humanizeFieldLabel(in); got != want {
 			t.Errorf("humanizeFieldLabel(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestSubmitUsesAccountWideQuota(t *testing.T) {
+	// Account at its shared limit -> blocked even though this form has no usage.
+	k := baseKey()
+	k.AllowedDomains = nil
+	k.OwnerMonthlyCount = 250
+	k.OwnerMonthlyLimit = 250
+	k.MonthlyCount = 0
+	ks := &mockKeyStore{key: k, allowIncrement: true}
+	mp := &mockMailer{}
+	h := NewSubmitHandler(ks, nil, nil, mp, nil, nil, discardLogger())
+
+	req := httptest.NewRequest(http.MethodPost, "/submit", strings.NewReader(`{"accessKey":"ml_live_test123","message":"hi"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	rec := httptest.NewRecorder()
+	h.HandleSubmit(rec, req)
+
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 when account quota reached, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "account") {
+		t.Fatalf("expected account-wide quota message, got %s", rec.Body.String())
+	}
+	if ks.incrementCalls != 0 || len(mp.sent) != 0 {
+		t.Fatalf("must not increment quota or send mail when account quota is exhausted")
+	}
+
+	// Below limit: one submission increments both account quota and form counter.
+	k2 := baseKey()
+	k2.AllowedDomains = nil
+	ks2 := &mockKeyStore{key: k2, allowIncrement: true}
+	mp2 := &mockMailer{}
+	h2 := NewSubmitHandler(ks2, nil, nil, mp2, nil, nil, discardLogger())
+	req2 := httptest.NewRequest(http.MethodPost, "/submit", strings.NewReader(`{"accessKey":"ml_live_test123","message":"hi"}`))
+	req2.Header.Set("Content-Type", "application/json")
+	req2.Header.Set("Accept", "application/json")
+	rec2 := httptest.NewRecorder()
+	h2.HandleSubmit(rec2, req2)
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec2.Code, rec2.Body.String())
+	}
+	if ks2.key.OwnerMonthlyCount != 1 || ks2.key.MonthlyCount != 1 {
+		t.Fatalf("expected account and form counters incremented, got owner=%d form=%d", ks2.key.OwnerMonthlyCount, ks2.key.MonthlyCount)
+	}
+
+	// Mail failure rolls back both counters.
+	k3 := baseKey()
+	k3.AllowedDomains = nil
+	ks3 := &mockKeyStore{key: k3, allowIncrement: true}
+	h3 := NewSubmitHandler(ks3, nil, nil, &mockMailer{err: errors.New("boom")}, nil, nil, discardLogger())
+	req3 := httptest.NewRequest(http.MethodPost, "/submit", strings.NewReader(`{"accessKey":"ml_live_test123","message":"hi"}`))
+	req3.Header.Set("Content-Type", "application/json")
+	req3.Header.Set("Accept", "application/json")
+	rec3 := httptest.NewRecorder()
+	h3.HandleSubmit(rec3, req3)
+	if rec3.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502 on mail failure, got %d", rec3.Code)
+	}
+	if ks3.key.OwnerMonthlyCount != 0 || ks3.key.MonthlyCount != 0 {
+		t.Fatalf("expected rollback of both counters, got owner=%d form=%d", ks3.key.OwnerMonthlyCount, ks3.key.MonthlyCount)
 	}
 }

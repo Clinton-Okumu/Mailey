@@ -311,21 +311,22 @@ func (h *KeyHandler) HandleTestKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Lazy 30-day reset & quota check
-	if time.Since(key.LastResetAt) >= 30*24*time.Hour {
-		reset, err := h.keys.ResetQuotaIfExpired(r.Context(), key.ID)
+	// Lazy 30-day reset & account-wide quota check (shared across all forms).
+	if user.QuotaResetAt.IsZero() || time.Since(user.QuotaResetAt) >= 30*24*time.Hour {
+		reset, err := h.keys.ResetUserQuotaIfExpired(r.Context(), user.ID)
 		if err != nil {
-			h.logger.Error("reset expired quota failed", "key_id", key.ID, "error", err)
+			h.logger.Error("reset expired quota failed", "user_id", user.ID, "error", err)
 			utils.WriteJSONError(w, http.StatusInternalServerError, "could not process test submission")
 			return
 		}
 		if reset {
+			user.MonthlyCount = 0
 			key.MonthlyCount = 0
 			key.LastResetAt = time.Now().UTC()
 		}
 	}
-	if key.MonthlyCount >= key.MonthlyLimit {
-		utils.WriteJSONError(w, http.StatusTooManyRequests, "Monthly submission quota reached for this form.")
+	if user.MonthlyCount >= user.MonthlyLimit {
+		utils.WriteJSONError(w, http.StatusTooManyRequests, "Monthly submission quota reached for this account.")
 		return
 	}
 
@@ -414,14 +415,17 @@ func (h *KeyHandler) HandleTestKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	committed, err := h.keys.IncrementQuota(r.Context(), key.ID)
+	committed, err := h.keys.IncrementUserQuota(r.Context(), user.ID)
 	if err != nil {
 		utils.WriteJSONError(w, http.StatusInternalServerError, "could not commit quota")
 		return
 	}
 	if !committed {
-		utils.WriteJSONError(w, http.StatusTooManyRequests, "Monthly submission quota reached for this form.")
+		utils.WriteJSONError(w, http.StatusTooManyRequests, "Monthly submission quota reached for this account.")
 		return
+	}
+	if err := h.keys.IncrementKeyUsage(r.Context(), key.ID); err != nil {
+		h.logger.Warn("increment per-form usage failed", "key_id", key.ID, "error", err)
 	}
 
 	if err := h.mailer.Send(r.Context(), mailer.EmailMessage{
@@ -434,7 +438,8 @@ func (h *KeyHandler) HandleTestKey(w http.ResponseWriter, r *http.Request) {
 	}); err != nil {
 		h.logger.Error("test mail dispatch failed; rolling back quota", "key_id", key.ID, "error", err)
 		rbCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		_ = h.keys.DecrementQuota(rbCtx, key.ID)
+		_ = h.keys.DecrementUserQuota(rbCtx, user.ID)
+		_ = h.keys.DecrementKeyUsage(rbCtx, key.ID)
 		cancel()
 		utils.WriteJSONError(w, http.StatusBadGateway, "Unable to deliver test email right now.")
 		return

@@ -57,8 +57,8 @@ func (s *AdminStore) ListUserStorage(ctx context.Context, query string, limit, o
 			  + COALESCE((SELECT SUM(pg_column_size(l)) FROM leads l WHERE l.user_id = u.id), 0)
 			  + COALESCE((SELECT SUM(pg_column_size(ak)) FROM access_keys ak WHERE ak.user_id = u.id), 0)
 			  + COALESCE((SELECT SUM(pg_column_size(at)) FROM api_tokens at WHERE at.user_id = u.id), 0),
-			(SELECT COALESCE(SUM(ak.monthly_count), 0) FROM access_keys ak WHERE ak.user_id = u.id),
-			(SELECT COALESCE(SUM(ak.monthly_limit), 0) FROM access_keys ak WHERE ak.user_id = u.id)
+			u.monthly_count,
+			u.monthly_limit
 		FROM users u
 		WHERE ($1 = '' OR u.email ILIKE $2 ESCAPE '\' OR u.full_name ILIKE $2 ESCAPE '\')
 		ORDER BY
@@ -103,9 +103,9 @@ func (s *AdminStore) StorageTotals(ctx context.Context) (databaseBytes, appBytes
 }
 
 // FreeUserSpace deletes all stored usage data owned by the user — every
-// submission and lead (all-time) — and resets their forms' monthly counters,
-// freeing database rows and monthly quota allowance. Profile, forms, and API
-// tokens are kept.
+// submission and lead (all-time) — and resets their account-wide monthly
+// quota counter (plus per-form display counters), freeing database rows and
+// monthly quota allowance. Profile, forms, and API tokens are kept.
 func (s *AdminStore) FreeUserSpace(ctx context.Context, userID string) (deletedSubmissions, deletedLeads, resetForms int64, err error) {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -133,6 +133,11 @@ func (s *AdminStore) FreeUserSpace(ctx context.Context, userID string) (deletedS
 	}
 	deletedLeads = tag.RowsAffected()
 
+	if _, err := tx.Exec(ctx, `
+		UPDATE users SET monthly_count = 0, quota_reset_at = now() WHERE id = $1
+	`, userID); err != nil {
+		return 0, 0, 0, err
+	}
 	tag, err = tx.Exec(ctx, `
 		UPDATE access_keys
 		SET monthly_count = 0, last_reset_at = now()

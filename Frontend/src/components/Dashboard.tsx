@@ -326,6 +326,11 @@ export function Dashboard({
         setSubmissionPage(1)
       }
       setNotice(result.message)
+      // Test sends count against the account-wide quota; refresh user usage.
+      void api
+        .me()
+        .then((res) => onUserChange(res.user))
+        .catch(() => undefined)
       return result
     } catch (err) {
       setError(
@@ -786,6 +791,7 @@ export function Dashboard({
           ) : selectedFormId && keys.some((k) => k.id === selectedFormId) ? (
             <FormDetailView
               key={selectedFormId}
+              user={user}
               accessKey={keys.find((k) => k.id === selectedFormId)!}
               sendingTest={sendingTest}
               onBack={() => setSelectedFormId(null)}
@@ -804,7 +810,7 @@ export function Dashboard({
             />
           ) : (
             <FormsView
-              userId={user.id}
+              user={user}
               keys={keys}
               loading={loading}
               onCreateForm={openCreateKey}
