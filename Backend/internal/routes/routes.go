@@ -74,6 +74,32 @@ func SetupRoutes(a *app.Application) http.Handler {
 	apiMux.Handle("POST /api/v1/api-tokens", a.AuthMW.RequireAuth(http.HandlerFunc(a.APITokenHandler.HandleCreateAPIToken)))
 	apiMux.Handle("DELETE /api/v1/api-tokens/{id}", a.AuthMW.RequireAuth(http.HandlerFunc(a.APITokenHandler.HandleRevokeAPIToken)))
 
+	// Staff-only admin API (session auth + live is_admin + allowlist check).
+	admin := func(h http.HandlerFunc) http.Handler {
+		return a.AuthMW.RequireAuth(a.AuthMW.RequireAdmin(h))
+	}
+	apiMux.Handle("GET /api/v1/admin/me", admin(a.AdminHandler.HandleMe))
+	apiMux.Handle("GET /api/v1/admin/overview", admin(a.AdminHandler.HandleOverview))
+	apiMux.Handle("GET /api/v1/admin/security", admin(a.AdminHandler.HandleSecurityOverview))
+	apiMux.Handle("GET /api/v1/admin/security/submissions", admin(a.AdminHandler.HandleSecuritySubmissions))
+	apiMux.Handle("GET /api/v1/admin/storage", admin(a.AdminHandler.HandleListStorage))
+	apiMux.Handle("POST /api/v1/admin/users/{id}/free-space", admin(a.AdminHandler.HandleFreeUserSpace))
+	apiMux.Handle("GET /api/v1/admin/users", admin(a.AdminHandler.HandleListUsers))
+	apiMux.Handle("PATCH /api/v1/admin/users/{id}/suspension", admin(a.AdminHandler.HandleSetUserSuspension))
+	apiMux.Handle("DELETE /api/v1/admin/users/{id}", admin(a.AdminHandler.HandleDeleteUser))
+	apiMux.Handle("POST /api/v1/admin/users/{id}/migrate", admin(a.AdminHandler.HandleMigrateUser))
+	apiMux.Handle("GET /api/v1/admin/usage", admin(a.AdminHandler.HandleListUsage))
+	apiMux.Handle("GET /api/v1/admin/users/{id}/usage", admin(a.AdminHandler.HandleGetUserUsage))
+	apiMux.Handle("GET /api/v1/admin/admins", admin(a.AdminHandler.HandleListAdmins))
+	apiMux.Handle("POST /api/v1/admin/admins", admin(a.AdminHandler.HandleCreateAdmin))
+	apiMux.Handle("PATCH /api/v1/admin/admins/{id}", admin(a.AdminHandler.HandleUpdateAdmin))
+	apiMux.Handle("DELETE /api/v1/admin/admins/{id}", admin(a.AdminHandler.HandleDeleteAdmin))
+	apiMux.Handle("GET /api/v1/admin/errors/export", admin(a.AdminHandler.HandleExportErrors))
+	apiMux.Handle("GET /api/v1/admin/errors", admin(a.AdminHandler.HandleListErrors))
+	apiMux.Handle("POST /api/v1/admin/errors", admin(a.AdminHandler.HandleCreateError))
+	apiMux.Handle("PATCH /api/v1/admin/errors/{id}", admin(a.AdminHandler.HandleUpdateError))
+	apiMux.Handle("DELETE /api/v1/admin/errors/{id}", admin(a.AdminHandler.HandleDeleteError))
+
 	strictCORS := middleware.StrictCORS(a.Config.CORSAllowedOrigins)
 	mux.Handle("/api/v1/", strictCORS(apiMux))
 

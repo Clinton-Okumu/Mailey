@@ -332,6 +332,66 @@ var passwordResetEmailTmpl = template.Must(template.New("passwordReset").Parse(`
 </body>
 </html>`))
 
+var dataExportEmailTmpl = template.Must(template.New("dataExport").Parse(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your Mailey data export</title>
+</head>
+<body style="margin:0;padding:32px 12px;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;">
+    <tr>
+      <td style="padding:20px 28px;background:#0f172a;color:#ffffff;">
+        <table role="presentation" cellpadding="0" cellspacing="0">
+          <tr>
+            <td style="padding-right:10px;vertical-align:middle;"><img src="cid:{{.LogoCID}}" width="32" height="32" alt="Mailey" style="display:block;width:32px;height:32px;border:0;border-radius:8px;"></td>
+            <td style="vertical-align:middle;font-size:16px;font-weight:700;letter-spacing:-0.01em;color:#ffffff;">Mailey</td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:28px;">
+        <h1 style="margin:0 0 10px;font-size:20px;line-height:1.3;color:#0f172a;">Your Mailey data export</h1>
+        <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#475569;">Hi {{.Name}},</p>
+        <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#475569;">
+          Attached is a complete copy of the data Mailey holds for your account: your profile, {{.Forms}} form(s), {{.Submissions}} submission(s), and {{.Leads}} lead(s).
+        </p>
+        <p style="margin:0;font-size:14px;line-height:1.6;color:#475569;">
+          If you did not expect this email, please contact the Mailey team.
+        </p>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:16px 28px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:12px;line-height:1.5;color:#64748b;">
+        Delivered by Mailey.
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`))
+
+// RenderDataExportEmail renders the admin-initiated full data export email.
+func RenderDataExportEmail(name string, forms, submissions, leads int) (string, string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = "there"
+	}
+	var buf bytes.Buffer
+	if err := dataExportEmailTmpl.Execute(&buf, struct {
+		Name        string
+		Forms       int
+		Submissions int
+		Leads       int
+		LogoCID     string
+	}{Name: name, Forms: forms, Submissions: submissions, Leads: leads, LogoCID: LogoContentID}); err != nil {
+		return "", "", err
+	}
+	text := fmt.Sprintf("Hi %s,\n\nAttached is a complete copy of the data Mailey holds for your account: your profile, %d form(s), %d submission(s), and %d lead(s).\n\nIf you did not expect this email, please contact the Mailey team.\n", name, forms, submissions, leads)
+	return buf.String(), text, nil
+}
+
 // RenderPasswordResetEmail renders the account password reset email.
 func RenderPasswordResetEmail(resetURL string) (string, string, error) {
 	var buf bytes.Buffer

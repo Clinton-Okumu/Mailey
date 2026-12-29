@@ -13,6 +13,13 @@ type InlineImage struct {
 	Content     []byte
 }
 
+// Attachment is a downloadable file attached to an email.
+type Attachment struct {
+	Filename    string
+	ContentType string
+	Content     []byte
+}
+
 // EmailMessage represents an outbound email payload.
 type EmailMessage struct {
 	From         string
@@ -22,6 +29,7 @@ type EmailMessage struct {
 	HTML         string
 	Text         string
 	InlineImages []InlineImage
+	Attachments  []Attachment
 }
 
 // MailProvider abstracts the email delivery transport (Resend, Brevo, SES, etc.).
@@ -44,6 +52,7 @@ func (p *LogProvider) Send(_ context.Context, msg EmailMessage) error {
 		"to", msg.To,
 		"reply_to", msg.ReplyTo,
 		"subject", msg.Subject,
+		"attachments", len(msg.Attachments),
 		"body", msg.Text,
 	)
 	return nil

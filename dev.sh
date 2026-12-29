@@ -23,6 +23,7 @@ WATCHER_PID=""
 EVENT_PIPE=""
 FRONTEND_PID=""
 SITE_PID=""
+ADMIN_PID=""
 BACKEND_PID=""
 BACKEND_STARTED=0
 
@@ -40,6 +41,10 @@ cleanup() {
   if [[ -n "$SITE_PID" ]] && kill -0 "$SITE_PID" 2>/dev/null; then
     pkill -TERM -P "$SITE_PID" 2>/dev/null || true
     kill -TERM "$SITE_PID" 2>/dev/null || true
+  fi
+  if [[ -n "$ADMIN_PID" ]] && kill -0 "$ADMIN_PID" 2>/dev/null; then
+    pkill -TERM -P "$ADMIN_PID" 2>/dev/null || true
+    kill -TERM "$ADMIN_PID" 2>/dev/null || true
   fi
   if [[ -n "$BACKEND_PID" ]] && kill -0 "$BACKEND_PID" 2>/dev/null; then
     pkill -TERM -P "$BACKEND_PID" 2>/dev/null || true
@@ -82,6 +87,10 @@ start_backend() {
 }
 
 stop_backend() {
+  if [[ -n "$ADMIN_PID" ]] && kill -0 "$ADMIN_PID" 2>/dev/null; then
+    pkill -TERM -P "$ADMIN_PID" 2>/dev/null || true
+    kill -TERM "$ADMIN_PID" 2>/dev/null || true
+  fi
   if [[ -n "$BACKEND_PID" ]] && kill -0 "$BACKEND_PID" 2>/dev/null; then
     pkill -TERM -P "$BACKEND_PID" 2>/dev/null || true
     kill -TERM "$BACKEND_PID" 2>/dev/null || true
@@ -123,14 +132,22 @@ else
 fi
 
 SITE_PORT="${SITE_PORT:-5174}"
+ADMIN_PORT="${ADMIN_PORT:-5175}"
 
-echo "Starting Mailey Backend (http://localhost:${PORT:-8080}), Frontend (http://localhost:5173), and Site (http://localhost:${SITE_PORT})..."
+echo "Starting Mailey Backend (http://localhost:${PORT:-8080}), Frontend (http://localhost:5173), Site (http://localhost:${SITE_PORT}), and Admin (http://localhost:${ADMIN_PORT})..."
 
 (cd "$ROOT_DIR/Frontend" && exec ./node_modules/.bin/vite) > >(awk '{print "[frontend] " $0; fflush()}') 2>&1 &
 FRONTEND_PID=$!
 
 (cd "$ROOT_DIR/Site" && exec ./node_modules/.bin/vite --port "$SITE_PORT") > >(awk '{print "[site]     " $0; fflush()}') 2>&1 &
 SITE_PID=$!
+
+if [[ -x "$ROOT_DIR/Admin/node_modules/.bin/vite" ]]; then
+  (cd "$ROOT_DIR/Admin" && exec ./node_modules/.bin/vite --port "$ADMIN_PORT") > >(awk '{print "[admin]    " $0; fflush()}') 2>&1 &
+  ADMIN_PID=$!
+else
+  echo "[admin]    dependencies not installed — run 'pnpm --dir Admin install' to enable the admin app."
+fi
 
 if [[ "$INITIAL_BUILD_OK" -eq 1 ]]; then
   start_backend
@@ -171,6 +188,11 @@ while true; do
 
   if ! kill -0 "$SITE_PID" 2>/dev/null; then
     echo "[site] exited; stopping dev servers."
+    exit 0
+  fi
+
+  if [[ -n "$ADMIN_PID" ]] && ! kill -0 "$ADMIN_PID" 2>/dev/null; then
+    echo "[admin] exited; stopping dev servers."
     exit 0
   fi
 done

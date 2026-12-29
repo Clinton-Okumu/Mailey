@@ -75,6 +75,13 @@ func (p *ResendProvider) Send(ctx context.Context, msg EmailMessage) error {
 			ContentID:   img.ContentID,
 		})
 	}
+	for _, att := range msg.Attachments {
+		payload.Attachments = append(payload.Attachments, resendAttachment{
+			Filename:    att.Filename,
+			Content:     base64.StdEncoding.EncodeToString(att.Content),
+			ContentType: att.ContentType,
+		})
+	}
 
 	body, err := json.Marshal(payload)
 	if err != nil {

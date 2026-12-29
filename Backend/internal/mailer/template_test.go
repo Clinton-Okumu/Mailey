@@ -50,3 +50,16 @@ func TestEmailsEmbedLogoInline(t *testing.T) {
 		t.Fatalf("expected test-only footer note")
 	}
 }
+
+func TestRenderDataExportEmailIncludesLogo(t *testing.T) {
+	html, text, err := RenderDataExportEmail("Ada Lovelace", 2, 5, 1)
+	if err != nil {
+		t.Fatalf("render data export email: %v", err)
+	}
+	if !strings.Contains(html, "cid:"+LogoContentID) {
+		t.Fatalf("data export email missing logo cid reference")
+	}
+	if !strings.Contains(html, "Ada Lovelace") || !strings.Contains(text, "5 submission") {
+		t.Fatalf("data export email missing expected content")
+	}
+}

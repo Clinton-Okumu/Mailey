@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -48,6 +49,37 @@ func (m *AuthMiddleware) RequireAuth(next http.Handler) http.Handler {
 		}
 		ctx := withUserContext(r.Context(), claims.UserID, claims.Email, store.APITokenScopeManage, "")
 		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+// RequireAdmin must be wrapped inside RequireAuth. It re-checks the live user
+// record (not the JWT) and requires is_admin, so revoking admin access takes
+// effect immediately. Admin accounts are managed via /api/v1/admin/admins.
+func (m *AuthMiddleware) RequireAdmin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		userID := GetUserID(r.Context())
+		if userID == "" {
+			utils.WriteJSONError(w, http.StatusUnauthorized, "invalid or expired session")
+			return
+		}
+		if m.users == nil {
+			utils.WriteJSONError(w, http.StatusForbidden, "admin access required")
+			return
+		}
+		user, err := m.users.GetUserByID(r.Context(), userID)
+		if err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				utils.WriteJSONError(w, http.StatusForbidden, "admin access required")
+				return
+			}
+			utils.WriteJSONError(w, http.StatusInternalServerError, "failed to verify admin access")
+			return
+		}
+		if !user.IsAdmin {
+			utils.WriteJSONError(w, http.StatusForbidden, "admin access required")
+			return
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 

@@ -109,6 +109,8 @@ function parseGoogleErrorParam(): string | null {
       return 'Your Google sign-in session expired. Please try again.'
     case 'conflict':
       return 'That Google account cannot be linked to this Mailey account. Try another sign-in method.'
+    case 'suspended':
+      return 'This account has been suspended. Contact support.'
     default:
       return "We couldn't sign in with Google. Please try again."
   }

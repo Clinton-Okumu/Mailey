@@ -281,6 +281,10 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		utils.WriteJSONError(w, http.StatusUnauthorized, "invalid email or password")
 		return
 	}
+	if user.IsSuspended {
+		utils.WriteJSONError(w, http.StatusForbidden, "This account has been suspended. Contact support.")
+		return
+	}
 
 	jwtToken, err := h.setSessionCookie(w, user)
 	if err != nil {
@@ -539,6 +543,9 @@ func (h *AuthHandler) authenticateGoogle(ctx context.Context, credential, accoun
 			h.logger.Error("lookup user by email failed", "error", emailErr)
 			return nil, false, &googleAuthError{Status: http.StatusInternalServerError, Code: "failed", Message: "failed to sign in with Google"}
 		}
+	}
+	if user.IsSuspended {
+		return nil, false, &googleAuthError{Status: http.StatusForbidden, Code: "suspended", Message: "This account has been suspended. Contact support."}
 	}
 	return user, created, nil
 }

@@ -18,6 +18,9 @@ import (
 	"golang.org/x/time/rate"
 )
 
+// DefaultAdminEmail is the single account allowed to use the admin console.
+const DefaultAdminEmail = "clintonomondiokumu@gmail.com"
+
 type Config struct {
 	Port               string
 	Env                string
@@ -32,6 +35,7 @@ type Config struct {
 	GoogleClientSecret string
 	GeminiAPIKey       string
 	GeminiModel        string
+	AdminEmails        []string
 }
 
 type Application struct {
@@ -42,6 +46,7 @@ type Application struct {
 	KeyHandler        *api.KeyHandler
 	SubmissionHandler *api.SubmissionHandler
 	LeadHandler       *api.LeadHandler
+	AdminHandler      *api.AdminHandler
 	SubmitHandler     *api.SubmitHandler
 	MCPHandler        *api.MCPHandler
 	APITokenHandler   *api.APITokenHandler
@@ -80,6 +85,17 @@ func LoadConfig() (Config, error) {
 		return cfg, errors.New("JWT_SECRET must be at least 32 characters in production")
 	}
 
+	for _, e := range strings.Split(os.Getenv("ADMIN_EMAILS"), ",") {
+		if trimmed := strings.ToLower(strings.TrimSpace(e)); trimmed != "" {
+			cfg.AdminEmails = append(cfg.AdminEmails, trimmed)
+		}
+	}
+	// Admin is single-owner: only this Google account may sign in unless
+	// ADMIN_EMAILS explicitly overrides the allowlist.
+	if len(cfg.AdminEmails) == 0 {
+		cfg.AdminEmails = []string{DefaultAdminEmail}
+	}
+
 	rawOrigins := strings.TrimSpace(os.Getenv("CORS_ALLOWED_ORIGINS"))
 	if rawOrigins == "" {
 		cfg.CORSAllowedOrigins = []string{cfg.AppURL}
@@ -107,10 +123,21 @@ func NewApplication(ctx context.Context, cfg Config, logger *slog.Logger) (*Appl
 	}
 
 	userStore := store.NewPostgresUserStore(db)
+	if len(cfg.AdminEmails) > 0 {
+		promoted, err := userStore.PromoteAdmins(ctx, cfg.AdminEmails)
+		if err != nil {
+			db.Close()
+			return nil, fmt.Errorf("promote admin accounts: %w", err)
+		}
+		if promoted > 0 {
+			logger.Info("promoted admin accounts", "count", promoted)
+		}
+	}
 	keyStore := store.NewPostgresKeyStore(db)
 	submissionStore := store.NewPostgresSubmissionStore(db)
 	leadStore := store.NewPostgresLeadStore(db)
 	apiTokenStore := store.NewPostgresAPITokenStore(db)
+	adminStore := store.NewAdminStore(db)
 
 	var mailProvider mailer.MailProvider
 	if cfg.ResendAPIKey != "" {
@@ -147,6 +174,7 @@ func NewApplication(ctx context.Context, cfg Config, logger *slog.Logger) (*Appl
 		KeyHandler:        api.NewKeyHandler(keyStore, userStore, submissionStore, leadStore, mailProvider, classifier, logger),
 		SubmissionHandler: api.NewSubmissionHandler(submissionStore, logger),
 		LeadHandler:       api.NewLeadHandler(leadStore, logger),
+		AdminHandler:      api.NewAdminHandler(userStore, adminStore, keyStore, submissionStore, leadStore, mailProvider, logger),
 		SubmitHandler:     api.NewSubmitHandler(keyStore, submissionStore, leadStore, mailProvider, classifier, keyLimiter, logger),
 		MCPHandler:        api.NewMCPHandler(userStore, keyStore, submissionStore, leadStore, logger),
 		APITokenHandler:   api.NewAPITokenHandler(apiTokenStore, logger),

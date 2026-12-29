@@ -46,6 +46,8 @@ type User struct {
 	FullName                   string     `json:"full_name"`
 	Timezone                   string     `json:"timezone"`
 	EmailPrefs                 EmailPrefs `json:"email_prefs"`
+	IsAdmin                    bool       `json:"is_admin"`
+	IsSuspended                bool       `json:"is_suspended"`
 	CreatedAt                  time.Time  `json:"created_at"`
 	TokenVersion               int        `json:"-"`
 }
@@ -102,6 +104,8 @@ func scanUser(row pgx.Row) (*User, error) {
 		&rawPrefs,
 		&u.CreatedAt,
 		&u.TokenVersion,
+		&u.IsAdmin,
+		&u.IsSuspended,
 	)
 	if err != nil {
 		return nil, err
@@ -121,7 +125,7 @@ func scanUser(row pgx.Row) (*User, error) {
 	return &u, nil
 }
 
-const userSelectCols = `id, email, COALESCE(password_hash, '') AS password_hash, email_verified, verification_token, verification_token_expires_at, verification_sent_at, password_reset_sent_at, plan, referral_source, account_type, google_sub, full_name, timezone, email_prefs, created_at, token_version`
+const userSelectCols = `id, email, COALESCE(password_hash, '') AS password_hash, email_verified, verification_token, verification_token_expires_at, verification_sent_at, password_reset_sent_at, plan, referral_source, account_type, google_sub, full_name, timezone, email_prefs, created_at, token_version, is_admin, is_suspended`
 
 func (s *PostgresUserStore) CreateUser(ctx context.Context, email, passwordHash, verificationToken string, referralSource *string, accountType string) (*User, error) {
 	if accountType == "" {
@@ -358,6 +362,32 @@ func (s *PostgresUserStore) GetTokenVersion(ctx context.Context, userID string) 
 		return 0, err
 	}
 	return version, nil
+}
+
+// PromoteAdmins marks every existing account whose email matches (case-insensitive)
+// as an admin. Used at startup to apply the ADMIN_EMAILS allowlist.
+func (s *PostgresUserStore) PromoteAdmins(ctx context.Context, emails []string) (int64, error) {
+	if len(emails) == 0 {
+		return 0, nil
+	}
+	normalized := make([]string, 0, len(emails))
+	for _, e := range emails {
+		if trimmed := strings.ToLower(strings.TrimSpace(e)); trimmed != "" {
+			normalized = append(normalized, trimmed)
+		}
+	}
+	if len(normalized) == 0 {
+		return 0, nil
+	}
+	tag, err := s.db.Exec(
+		ctx,
+		`UPDATE users SET is_admin = true WHERE lower(email) = ANY($1) AND is_admin = false`,
+		normalized,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
 }
 
 func (s *PostgresUserStore) DeleteUser(ctx context.Context, userID string) error {
