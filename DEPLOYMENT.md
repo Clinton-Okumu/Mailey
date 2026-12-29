@@ -32,7 +32,8 @@ RESEND_API_KEY=re_<your_resend_key>
 MAIL_FROM="Mailey <forms@mailey-mail.co.ke>"
 API_URL=https://api.mailey-mail.co.ke
 APP_URL=https://app.mailey-mail.co.ke
-CORS_ALLOWED_ORIGINS=https://app.mailey-mail.co.ke
+CORS_ALLOWED_ORIGINS=https://app.mailey-mail.co.ke,https://admin.mailey-mail.co.ke
+ADMIN_EMAILS=clintonomondiokumu@gmail.com
 GEMINI_API_KEY=<optional>
 GEMINI_MODEL=gemini-2.0-flash
 GOOGLE_CLIENT_ID=<optional; add when enabling Google sign-in>
@@ -97,14 +98,39 @@ VITE_GOOGLE_CLIENT_ID=<optional; add when enabling Google sign-in>
 
 Preview deployments get `*.vercel.app` URLs, which are not in the backend CORS allowlist and are cross-site for the cookie — use production/custom domains for testing login.
 
-## 6. DNS summary
+## 6. Vercel — admin console
+
+1. Import the same repository as a third Vercel project:
+   - Root Directory: `Admin`
+   - Framework Preset: Vite
+   - Install Command: `pnpm install --frozen-lockfile`
+   - Build Command: `pnpm build`
+   - Output Directory: `dist`
+   - Node.js version: 22.x or 24.x
+2. Environment variables (Production):
+
+```env
+VITE_API_URL=https://api.mailey-mail.co.ke
+VITE_GOOGLE_CLIENT_ID=<same Google OAuth Web Client ID as the dashboard>
+```
+
+3. Add domain `admin.mailey-mail.co.ke`.
+4. In Google Cloud Console → the dashboard's OAuth client, add `https://admin.mailey-mail.co.ke` to **Authorized JavaScript origins** so "Continue with Google" works.
+5. `Admin/vercel.json` supplies the SPA fallback, `X-Robots-Tag: noindex, nofollow`, immutable caching for `/assets/*`; `Admin/public/robots.txt` disallows crawling.
+
+Admin access is managed in-app under **Admin users**. `ADMIN_EMAILS` on the backend bootstraps/promotes existing accounts to `users.is_admin` on startup; the owner account (`clintonomondiokumu@gmail.com`) is the default. Keep `CORS_ALLOWED_ORIGINS` on the backend including `https://admin.mailey-mail.co.ke` or admin login/API calls will fail CORS.
+
+Preview deployments get `*.vercel.app` URLs, which are not in the backend CORS allowlist or the Google OAuth origins — use the production/custom domain for testing admin login.
+
+## 7. DNS summary
 
 - `mailey-mail.co.ke` / `www` → Vercel (Site project)
 - `app.mailey-mail.co.ke` → Vercel (Frontend project)
+- `admin.mailey-mail.co.ke` → Vercel (Admin project; usually `CNAME admin → cname.vercel-dns.com`)
 - `api.mailey-mail.co.ke` → Orkestr custom domain
 - Resend DNS records (SPF/DKIM/DMARC) → per Resend dashboard
 
-## 7. Post-deploy checklist
+## 8. Post-deploy checklist
 
 1. `GET https://api.mailey-mail.co.ke/healthz` → `{"status":"ok"}`.
 2. Register on `https://app.mailey-mail.co.ke`; verification email arrives from `forms@mailey-mail.co.ke`; link points to `https://api.mailey-mail.co.ke/api/v1/auth/verify?...` and redirects back to `https://app.mailey-mail.co.ke/?verified=1`.
@@ -112,3 +138,6 @@ Preview deployments get `*.vercel.app` URLs, which are not in the backend CORS a
 4. Create a form, send a test email, verify Inbox + pagination.
 5. Submit the contact form at `https://mailey-mail.co.ke/contact`.
 6. Confirm `/pricing`, `/features`, `/contact`, `/docs`, `/terms`, `/privacy` load directly on refresh.
+7. `https://admin.mailey-mail.co.ke` loads the sign-in card with no CORS errors calling `https://api.mailey-mail.co.ke/api/v1/auth/me`.
+8. Sign in with the owner account (password or Google); Overview shows health + totals, and Users / Usage / Admin users / Error tracking / Security / Storage load. A non-admin account gets 403 and unauthenticated `/api/v1/admin/*` returns 401.
+9. Response headers on the admin app include `X-Robots-Tag: noindex, nofollow` and immutable caching for `/assets/*`.
