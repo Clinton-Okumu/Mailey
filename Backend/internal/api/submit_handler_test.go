@@ -502,3 +502,22 @@ func TestSubmitUsesAccountWideQuota(t *testing.T) {
 		t.Fatalf("expected rollback of both counters, got owner=%d form=%d", ks3.key.OwnerMonthlyCount, ks3.key.MonthlyCount)
 	}
 }
+
+func TestFormatSubmittedAtUsesAccountTimezone(t *testing.T) {
+	ts := time.Date(2026, 12, 29, 12, 30, 0, 0, time.UTC)
+	if got := formatSubmittedAt(ts, "Africa/Nairobi"); !strings.Contains(got, "EAT") {
+		t.Fatalf("expected East Africa Time label, got %q", got)
+	}
+	if got := formatSubmittedAt(ts, "America/New_York"); !strings.Contains(got, "EST") {
+		t.Fatalf("expected Eastern Time label, got %q", got)
+	}
+	if got := formatSubmittedAt(ts, "UTC"); got != "29 Dec 2026, 12:30 UTC" {
+		t.Fatalf("expected UTC formatting, got %q", got)
+	}
+	if got := formatSubmittedAt(ts, ""); got != "29 Dec 2026, 12:30 UTC" {
+		t.Fatalf("expected UTC fallback for empty timezone, got %q", got)
+	}
+	if got := formatSubmittedAt(ts, "Not/AZone"); got != "29 Dec 2026, 12:30 UTC" {
+		t.Fatalf("expected UTC fallback for invalid timezone, got %q", got)
+	}
+}

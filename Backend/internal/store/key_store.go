@@ -33,6 +33,7 @@ type AccessKeyWithOwner struct {
 	OwnerMonthlyCount  int
 	OwnerMonthlyLimit  int
 	OwnerQuotaResetAt  time.Time
+	OwnerTimezone      string
 }
 
 type KeyUpdate struct {
@@ -310,7 +311,7 @@ func (s *PostgresKeyStore) GetKeyForSubmission(ctx context.Context, publicKey st
 		SELECT ak.id, ak.user_id, ak.label, ak.public_key, ak.recipient_email, ak.allowed_domains,
 		       ak.monthly_count, ak.monthly_limit, ak.last_reset_at, ak.ai_enabled, ak.auto_track_leads, ak.is_active, ak.created_at,
 		       u.email_verified, u.is_suspended, u.plan,
-		       u.monthly_count, u.monthly_limit, u.quota_reset_at
+		       u.monthly_count, u.monthly_limit, u.quota_reset_at, u.timezone
 		FROM access_keys ak
 		JOIN users u ON u.id = ak.user_id
 		WHERE ak.public_key = $1
@@ -336,6 +337,7 @@ func (s *PostgresKeyStore) GetKeyForSubmission(ctx context.Context, publicKey st
 		&k.OwnerMonthlyCount,
 		&k.OwnerMonthlyLimit,
 		&k.OwnerQuotaResetAt,
+		&k.OwnerTimezone,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound

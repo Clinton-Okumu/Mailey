@@ -251,7 +251,7 @@ func (h *SubmitHandler) HandleSubmit(w http.ResponseWriter, r *http.Request) {
 		ReplyDraft:  replyDraft,
 		SourceHost:  sourceHost,
 		IntentBadge: intentBadge,
-		SubmittedAt: time.Now().Format("02 Jan 2006, 15:04 MST"),
+		SubmittedAt: formatSubmittedAt(time.Now(), keyRecord.OwnerTimezone),
 		Reference:   reference,
 	})
 	if err != nil {
@@ -680,4 +680,16 @@ func sanitizeSingleLine(s string) string {
 		return string(runes[:200])
 	}
 	return s
+}
+
+// formatSubmittedAt renders a submission timestamp in the account's configured
+// notification timezone, falling back to UTC when unset or invalid.
+func formatSubmittedAt(t time.Time, timezone string) string {
+	tz := strings.TrimSpace(timezone)
+	if tz != "" {
+		if loc, err := time.LoadLocation(tz); err == nil {
+			return t.In(loc).Format("02 Jan 2006, 15:04 MST")
+		}
+	}
+	return t.In(time.UTC).Format("02 Jan 2006, 15:04 MST")
 }

@@ -406,7 +406,7 @@ func (h *KeyHandler) HandleTestKey(w http.ResponseWriter, r *http.Request) {
 		ReplyDraft:  replyDraft,
 		SourceHost:  "Mailey dashboard test",
 		IntentBadge: intentBadge,
-		SubmittedAt: time.Now().Format("02 Jan 2006, 15:04 MST"),
+		SubmittedAt: formatSubmittedAt(time.Now(), user.Timezone),
 		Reference:   reference,
 		IsTest:      true,
 	})
