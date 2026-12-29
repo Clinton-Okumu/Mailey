@@ -37,6 +37,10 @@ ADMIN_EMAILS=clintonomondiokumu@gmail.com
 GEMINI_API_KEY=<optional>
 GEMINI_MODEL=gemini-2.0-flash
 GOOGLE_CLIENT_ID=<optional; add when enabling Google sign-in>
+# Only set if Orkestr fronts the API with a trusted reverse proxy whose IPs
+# should be allowed to set CF-Connecting-IP / X-Forwarded-For (comma-separated
+# IPs/CIDRs). Leave unset to ignore forwarding headers entirely.
+TRUSTED_PROXY_CIDRS=
 ```
 
 Then attach the custom domain `api.mailey-mail.co.ke` to the service.
@@ -45,6 +49,7 @@ Notes:
 - `API_URL` is used to build email-verification links.
 - `APP_URL` is used for post-verification redirects and CORS default.
 - Keep the backend at one instance for now; rate limiters are in-memory.
+- Set `TRUSTED_PROXY_CIDRS` only to your platform proxy's source IPs/CIDRs. Client-IP based rate limits ignore `CF-Connecting-IP`/`X-Forwarded-For` unless the immediate peer is in that list, preventing header-spoofing bypasses.
 - Verify `curl https://api.mailey-mail.co.ke/healthz` returns `{"status":"ok"}`.
 
 ## 3. Resend (email)
@@ -70,7 +75,7 @@ Without a verified domain, Resend's `onboarding@resend.dev` sender can only deli
 ```env
 VITE_API_URL=https://api.mailey-mail.co.ke
 VITE_APP_URL=https://app.mailey-mail.co.ke
-VITE_CONTACT_ACCESS_KEY=ml_live_5357c0648eab5f15d6d55c1fcd91acdd
+VITE_CONTACT_ACCESS_KEY=ml_live_your_key_here
 ```
 
 3. Add domain `www.mailey-mail.co.ke` as the primary domain and redirect the apex `mailey-mail.co.ke` to `www` — canonical URLs, sitemap, robots, OG tags, and `llms.txt` all use `https://www.mailey-mail.co.ke`.
@@ -91,6 +96,10 @@ VITE_CONTACT_ACCESS_KEY=ml_live_5357c0648eab5f15d6d55c1fcd91acdd
 VITE_API_URL=https://api.mailey-mail.co.ke
 VITE_SITE_URL=https://mailey-mail.co.ke
 VITE_GOOGLE_CLIENT_ID=<optional; add when enabling Google sign-in>
+# Only set if Orkestr fronts the API with a trusted reverse proxy whose IPs
+# should be allowed to set CF-Connecting-IP / X-Forwarded-For (comma-separated
+# IPs/CIDRs). Leave unset to ignore forwarding headers entirely.
+TRUSTED_PROXY_CIDRS=
 ```
 
 3. Add domain `app.mailey-mail.co.ke`.

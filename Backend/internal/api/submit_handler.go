@@ -24,6 +24,7 @@ import (
 )
 
 const maxSubmissionBodyBytes = 128 * 1024 // 128 KB
+const maxSubmissionFields = 50
 
 var reservedFields = map[string]struct{}{
 	"accesskey":  {},
@@ -82,6 +83,11 @@ func (h *SubmitHandler) HandleSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if len(payload) > maxSubmissionFields {
+		utils.WriteSubmissionError(w, r, http.StatusBadRequest, "Too many form fields.")
+		return
+	}
+
 	// 2. Honeypot Check (silently succeed without touching DB or Resend quota)
 	if strings.TrimSpace(getFieldFold(payload, "honeypot")) != "" ||
 		strings.TrimSpace(getFieldFold(payload, "_gotcha")) != "" {
@@ -121,6 +127,10 @@ func (h *SubmitHandler) HandleSubmit(w http.ResponseWriter, r *http.Request) {
 		utils.WriteSubmissionError(w, r, http.StatusForbidden, "Form owner email is not verified yet.")
 		return
 	}
+	if keyRecord.OwnerSuspended {
+		utils.WriteSubmissionError(w, r, http.StatusForbidden, "This form is currently disabled.")
+		return
+	}
 
 	// 4. Domain Lock Check
 	sourceHost := extractRequestHost(r)
@@ -153,6 +163,15 @@ func (h *SubmitHandler) HandleSubmit(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			utils.WriteSubmissionError(w, r, http.StatusBadRequest, err.Error())
 			return
+		}
+		// Without an allowed-domains list, only permit redirects back to the
+		// submitting site's own host (when known) to avoid open redirects
+		// from crafted cross-site auto-submitted forms.
+		if len(keyRecord.AllowedDomains) == 0 && sourceHost != "" {
+			if redirectHost := utils.ExtractHostname(validatedRedirect); redirectHost != "" && !strings.EqualFold(redirectHost, sourceHost) {
+				utils.WriteSubmissionError(w, r, http.StatusBadRequest, "redirectTo must be on the same host as the form.")
+				return
+			}
 		}
 	}
 
@@ -334,11 +353,11 @@ func (h *SubmitHandler) saveSubmissionBestEffort(
 			AccessKeyID:         keyRecord.ID,
 			SubmissionID:        &subID,
 			SubmissionCreatedAt: submissionCreated,
-			Name:         senderName,
-			Email:        replyTo,
-			Subject:      subject,
-			Message:      senderMessage,
-			Stage:        "new",
+			Name:                senderName,
+			Email:               replyTo,
+			Subject:             subject,
+			Message:             senderMessage,
+			Stage:               "new",
 		})
 	}
 }
@@ -424,6 +443,11 @@ func parseSubmissionPayload(r *http.Request) (map[string]string, error) {
 		if err := r.ParseMultipartForm(maxSubmissionBodyBytes); err != nil {
 			return nil, err
 		}
+		defer func() {
+			if r.MultipartForm != nil {
+				r.MultipartForm.RemoveAll()
+			}
+		}()
 		for k, vals := range r.MultipartForm.Value {
 			out[k] = strings.Join(vals, ", ")
 		}

@@ -80,6 +80,9 @@ func VerifySessionJWT(secret []byte, tokenStr string) (*SessionClaims, error) {
 	if err := json.Unmarshal(headerBytes, &hdr); err != nil || hdr.Alg != "HS256" {
 		return nil, ErrInvalidToken
 	}
+	if hdr.Typ != "" && hdr.Typ != "JWT" {
+		return nil, ErrInvalidToken
+	}
 
 	signingInput := parts[0] + "." + parts[1]
 	mac := hmac.New(sha256.New, secret)
@@ -99,8 +102,13 @@ func VerifySessionJWT(secret []byte, tokenStr string) (*SessionClaims, error) {
 	if err := json.Unmarshal(claimsBytes, &claims); err != nil {
 		return nil, ErrInvalidToken
 	}
-	if claims.UserID == "" || time.Now().UTC().Unix() >= claims.Exp {
+	nowUnix := time.Now().UTC().Unix()
+	if claims.UserID == "" || nowUnix >= claims.Exp {
 		return nil, ErrExpiredToken
+	}
+	// Reject tokens issued in the future (small clock-skew allowance).
+	if claims.Iat > nowUnix+60 {
+		return nil, ErrInvalidToken
 	}
 
 	return &claims, nil

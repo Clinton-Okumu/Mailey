@@ -19,6 +19,7 @@ import (
 )
 
 type mockUserStore struct {
+	bumpedTokenVersion bool
 	user               *store.User
 	verifyErr          error
 	updatedToken       string
@@ -144,7 +145,17 @@ func (m *mockUserStore) UpdateProfile(context.Context, string, store.ProfileUpda
 }
 func (m *mockUserStore) UpdatePasswordHash(context.Context, string, string) error { return nil }
 func (m *mockUserStore) GetTokenVersion(context.Context, string) (int, error)     { return 0, nil }
-func (m *mockUserStore) DeleteUser(context.Context, string) error                 { return nil }
+func (m *mockUserStore) IsUserSuspended(context.Context, string) (bool, error) {
+	if m.user == nil {
+		return false, store.ErrNotFound
+	}
+	return m.user.IsSuspended, nil
+}
+func (m *mockUserStore) BumpTokenVersion(context.Context, string) error {
+	m.bumpedTokenVersion = true
+	return nil
+}
+func (m *mockUserStore) DeleteUser(context.Context, string) error { return nil }
 
 type fakeGoogleVerifier struct {
 	identity *GoogleIdentity
@@ -515,8 +526,8 @@ func TestForgotPasswordSendsResetEmailAndShowsGenericResponses(t *testing.T) {
 
 		fail := NewAuthHandler(us, nil, nil, nil, &mockMailer{err: errors.New("resend API error (status 401): invalid api key")}, []byte("test-secret"), "http://localhost:8080", "http://localhost:5173", false, discardLogger())
 		rec := postForgot(fail, `{"email":"dev@example.com"}`)
-		if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "RESEND_API_KEY") {
-			t.Fatalf("expected friendly 502 mail error, got %d: %s", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "If an account exists") || strings.Contains(rec.Body.String(), "RESEND") {
+			t.Fatalf("expected generic 200 without mail details, got %d: %s", rec.Code, rec.Body.String())
 		}
 	})
 }
@@ -688,7 +699,7 @@ func TestResendVerificationCooldownAndFriendlyError(t *testing.T) {
 		t.Fatalf("expected ~24h token expiry, got %v", us.updatedExpiry)
 	}
 
-	// 3. Resend unverified domain error -> friendly 502 message
+	// 3. Resend unverified domain error -> 502 with a generic message (no env/config hints)
 	us.user.VerificationSentAt = &old
 	mpFail := &mockMailer{err: errors.New(`resend API error (status 403): {"message":"The mailey-mail.co.ke domain is not verified."}`)}
 	hFail := NewAuthHandler(us, nil, nil, nil, mpFail, secret, "http://localhost:8080", "http://localhost:5173", false, discardLogger())
@@ -697,7 +708,47 @@ func TestResendVerificationCooldownAndFriendlyError(t *testing.T) {
 	if rec3.Code != http.StatusBadGateway {
 		t.Fatalf("expected 502 on Resend failure, got %d", rec3.Code)
 	}
-	if !strings.Contains(rec3.Body.String(), "onboarding@resend.dev") {
-		t.Fatalf("expected actionable domain guidance, got %s", rec3.Body.String())
+	if strings.Contains(rec3.Body.String(), "onboarding@resend.dev") || strings.Contains(rec3.Body.String(), "RESEND") || !strings.Contains(rec3.Body.String(), "Please try again later") {
+		t.Fatalf("expected generic mail error without config hints, got %s", rec3.Body.String())
+	}
+}
+
+func TestResetPasswordSuspendedUserGetsNoSession(t *testing.T) {
+	us := &mockUserStore{user: &store.User{ID: "susp-1", Email: "susp@example.com", PasswordHash: "$2a$10$old", HasPassword: true, Plan: "free", IsSuspended: true}}
+	h := NewAuthHandler(us, nil, nil, nil, &mockMailer{}, []byte("test-secret"), "http://localhost:8080", "http://localhost:5173", false, discardLogger())
+	if err := us.SetPasswordResetToken(context.Background(), "susp-1", hashToken("susp-token"), time.Now().UTC().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/reset-password", strings.NewReader(`{"token":"susp-token","password":"newpassword123"}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.HandleResetPassword(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for suspended reset, got %d: %s", rec.Code, rec.Body.String())
+	}
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == "mailey_session" && c.Value != "" {
+			t.Fatalf("suspended reset must not issue a session cookie")
+		}
+	}
+}
+
+func TestLogoutRevokesPresentedToken(t *testing.T) {
+	secret := []byte("test-secret")
+	us := &mockUserStore{user: &store.User{ID: "user-1", Email: "dev@example.com"}}
+	h := NewAuthHandler(us, nil, nil, nil, &mockMailer{}, secret, "http://localhost:8080", "http://localhost:5173", false, discardLogger())
+	tokenStr, err := tokens.SignSessionJWT(secret, "user-1", "dev@example.com", 0, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", nil)
+	req.AddCookie(&http.Cookie{Name: "mailey_session", Value: tokenStr})
+	rec := httptest.NewRecorder()
+	h.HandleLogout(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 logout, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if !us.bumpedTokenVersion {
+		t.Fatalf("expected logout to bump token version")
 	}
 }

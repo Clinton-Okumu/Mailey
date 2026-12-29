@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -126,16 +127,18 @@ Fields: %s`,
 		return Classification{}, err
 	}
 
-	endpoint := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s", c.model, c.apiKey)
+	endpoint := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent", c.model)
 	req, err := http.NewRequestWithContext(tCtx, http.MethodPost, endpoint, bytes.NewReader(reqBody))
 	if err != nil {
-		return Classification{}, err
+		return Classification{}, errors.New("create gemini request failed")
 	}
 	req.Header.Set("Content-Type", "application/json")
+	// API key in a header, never the URL, so transport errors cannot leak it.
+	req.Header.Set("x-goog-api-key", c.apiKey)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return Classification{}, err
+		return Classification{}, errors.New("gemini request failed")
 	}
 	defer resp.Body.Close()
 

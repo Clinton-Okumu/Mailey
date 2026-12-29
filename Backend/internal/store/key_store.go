@@ -28,6 +28,7 @@ type AccessKey struct {
 type AccessKeyWithOwner struct {
 	AccessKey
 	OwnerEmailVerified bool
+	OwnerSuspended     bool
 	OwnerPlan          string
 }
 
@@ -60,12 +61,23 @@ func NewPostgresKeyStore(db *pgxpool.Pool) *PostgresKeyStore {
 	return &PostgresKeyStore{db: db}
 }
 
+// MaxFormsPerUser bounds how many access keys one account can mint, so the
+// per-key monthly quota cannot be multiplied without limit.
+const MaxFormsPerUser = 100
+
 func (s *PostgresKeyStore) CreateKey(ctx context.Context, key *AccessKey) error {
 	if key.AllowedDomains == nil {
 		key.AllowedDomains = []string{}
 	}
 	if key.MonthlyLimit <= 0 {
 		key.MonthlyLimit = 250
+	}
+	var existing int
+	if err := s.db.QueryRow(ctx, `SELECT COUNT(*) FROM access_keys WHERE user_id = $1`, key.UserID).Scan(&existing); err != nil {
+		return err
+	}
+	if existing >= MaxFormsPerUser {
+		return ErrFormLimitExceeded
 	}
 
 	query := `
@@ -290,7 +302,7 @@ func (s *PostgresKeyStore) GetKeyForSubmission(ctx context.Context, publicKey st
 	query := `
 		SELECT ak.id, ak.user_id, ak.label, ak.public_key, ak.recipient_email, ak.allowed_domains,
 		       ak.monthly_count, ak.monthly_limit, ak.last_reset_at, ak.ai_enabled, ak.auto_track_leads, ak.is_active, ak.created_at,
-		       u.email_verified, u.plan
+		       u.email_verified, u.is_suspended, u.plan
 		FROM access_keys ak
 		JOIN users u ON u.id = ak.user_id
 		WHERE ak.public_key = $1
@@ -311,6 +323,7 @@ func (s *PostgresKeyStore) GetKeyForSubmission(ctx context.Context, publicKey st
 		&k.IsActive,
 		&k.CreatedAt,
 		&k.OwnerEmailVerified,
+		&k.OwnerSuspended,
 		&k.OwnerPlan,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {

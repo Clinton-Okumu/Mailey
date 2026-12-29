@@ -3,14 +3,33 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_DIR="$ROOT_DIR/Backend"
-BACKEND_BIN="${TMPDIR:-/tmp}/mailey-dev"
+BACKEND_BIN="$(mktemp "${TMPDIR:-/tmp}/mailey-dev.XXXXXX")"
+trap 'rm -f "$BACKEND_BIN"' EXIT
 
-# Load Backend/.env if present
+# Load Backend/.env if present. Values are parsed as data (never executed):
+# only KEY=value lines with a valid shell identifier key are exported, and
+# surrounding single/double quotes are stripped.
+load_env_file() {
+  local env_file="$1" line key value
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
+    line="${line#"${line%%[![:space:]]*}"}"
+    key="${line%%=*}"
+    [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+    value="${line#*=}"
+    value="${value% }"
+    if [[ ${#value} -ge 2 && ${value:0:1} == '"' && ${value: -1} == '"' ]]; then
+      value="${value:1:${#value}-2}"
+    elif [[ ${#value} -ge 2 && ${value:0:1} == "'" && ${value: -1} == "'" ]]; then
+      value="${value:1:${#value}-2}"
+    fi
+    export "$key=$value"
+  done < "$env_file"
+}
+
 if [[ -f "$BACKEND_DIR/.env" ]]; then
-  set -a
-  # shellcheck disable=SC1091
-  source "$BACKEND_DIR/.env"
-  set +a
+  load_env_file "$BACKEND_DIR/.env"
 fi
 
 if [[ -z "${DATABASE_URL:-}" ]]; then
@@ -21,6 +40,7 @@ fi
 
 WATCHER_PID=""
 EVENT_PIPE=""
+EVENT_DIR=""
 FRONTEND_PID=""
 SITE_PID=""
 ADMIN_PID=""
@@ -55,6 +75,9 @@ cleanup() {
     exec 3>&- 2>/dev/null || true
     rm -f "$EVENT_PIPE"
   fi
+  if [[ -n "$EVENT_DIR" ]]; then
+    rmdir "$EVENT_DIR" 2>/dev/null || true
+  fi
   wait 2>/dev/null || true
   echo "Stopped."
 }
@@ -72,10 +95,7 @@ build_backend() {
 run_backend() {
   cd "$BACKEND_DIR"
   if [[ -f .env ]]; then
-    set -a
-    # shellcheck disable=SC1091
-    source .env
-    set +a
+    load_env_file .env
   fi
   exec "$BACKEND_BIN"
 }
@@ -118,7 +138,8 @@ fi
 
 # Watch Backend/ for changes and reload the Go server. Vite already hot-reloads Frontend/.
 if command -v inotifywait >/dev/null 2>&1; then
-  EVENT_PIPE="$(mktemp -u "${TMPDIR:-/tmp}/mailey-dev-events.XXXXXX")"
+  EVENT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/mailey-dev-events.XXXXXX")"
+  EVENT_PIPE="$EVENT_DIR/events"
   mkfifo "$EVENT_PIPE"
   exec 3<> "$EVENT_PIPE"
   inotifywait -m -r \

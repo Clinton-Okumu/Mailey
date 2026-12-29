@@ -36,6 +36,7 @@ type Config struct {
 	GeminiAPIKey       string
 	GeminiModel        string
 	AdminEmails        []string
+	TrustedProxyCIDRs  []string
 }
 
 type Application struct {
@@ -53,6 +54,7 @@ type Application struct {
 	AuthMW            *middleware.AuthMiddleware
 	IPLimiter         *middleware.KeyedRateLimiter
 	KeyLimiter        *middleware.KeyedRateLimiter
+	MCPLimiter        *middleware.KeyedRateLimiter
 }
 
 func LoadConfig() (Config, error) {
@@ -84,7 +86,15 @@ func LoadConfig() (Config, error) {
 	if cfg.Env == "production" && len(cfg.JWTSecret) < 32 {
 		return cfg, errors.New("JWT_SECRET must be at least 32 characters in production")
 	}
+	if cfg.Env == "production" && cfg.JWTSecret == "mailey-dev-secret-change-in-production" {
+		return cfg, errors.New("JWT_SECRET must not be the known development default in production")
+	}
 
+	for _, e := range strings.Split(os.Getenv("TRUSTED_PROXY_CIDRS"), ",") {
+		if trimmed := strings.TrimSpace(e); trimmed != "" {
+			cfg.TrustedProxyCIDRs = append(cfg.TrustedProxyCIDRs, trimmed)
+		}
+	}
 	for _, e := range strings.Split(os.Getenv("ADMIN_EMAILS"), ",") {
 		if trimmed := strings.ToLower(strings.TrimSpace(e)); trimmed != "" {
 			cfg.AdminEmails = append(cfg.AdminEmails, trimmed)
@@ -154,6 +164,9 @@ func NewApplication(ctx context.Context, cfg Config, logger *slog.Logger) (*Appl
 
 	// Per-IP limiter: 10 requests/min (burst 10), evict stale entries after 15m.
 	ipLimiter := middleware.NewKeyedRateLimiter(ctx, rate.Every(6*time.Second), 10, 15*time.Minute)
+	ipLimiter.SetTrustedProxies(cfg.TrustedProxyCIDRs)
+	mcpLimiter := middleware.NewKeyedRateLimiter(ctx, rate.Every(time.Second), 60, 15*time.Minute)
+	mcpLimiter.SetTrustedProxies(cfg.TrustedProxyCIDRs)
 	// Per-key limiter: protects shared Resend 100/day free-tier cap (1 req / 15s, burst 5).
 	keyLimiter := middleware.NewKeyedRateLimiter(ctx, rate.Every(15*time.Second), 5, 30*time.Minute)
 
@@ -181,6 +194,7 @@ func NewApplication(ctx context.Context, cfg Config, logger *slog.Logger) (*Appl
 		AuthMW:            middleware.NewAuthMiddleware(jwtSecret, userStore).WithAPITokens(apiTokenStore),
 		IPLimiter:         ipLimiter,
 		KeyLimiter:        keyLimiter,
+		MCPLimiter:        mcpLimiter,
 	}, nil
 }
 

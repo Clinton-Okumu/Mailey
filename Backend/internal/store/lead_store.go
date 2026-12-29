@@ -210,11 +210,11 @@ func (s *PostgresLeadStore) ListLeads(ctx context.Context, userID, stage, filter
 		      OR l.stage = 'new'
 		      OR (l.next_follow_up IS NOT NULL AND l.next_follow_up <= now() AND l.stage NOT IN ('won', 'lost'))
 		  )
-		  AND ($4 = '' OR LOWER(l.email) LIKE '%' || LOWER($4) || '%' OR LOWER(l.name) LIKE '%' || LOWER($4) || '%')
+		  AND ($4 = '' OR LOWER(l.email) LIKE '%' || LOWER($4) || '%' ESCAPE '\' OR LOWER(l.name) LIKE '%' || LOWER($4) || '%' ESCAPE '\')
 		ORDER BY l.created_at DESC
 		LIMIT 200
 	`
-	rows, err := s.db.Query(ctx, query, userID, stage, filter, emailQuery)
+	rows, err := s.db.Query(ctx, query, userID, stage, filter, escapeLikePattern(emailQuery))
 	if err != nil {
 		return nil, err
 	}

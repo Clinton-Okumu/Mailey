@@ -47,13 +47,16 @@ func (p *LogProvider) Send(_ context.Context, msg EmailMessage) error {
 	if logger == nil {
 		logger = slog.Default()
 	}
+	// Never log bodies: verification/reset emails contain live token URLs and
+	// submission emails contain form PII.
 	logger.Info("dev mailer: email logged, not sent (RESEND_API_KEY is not configured)",
 		"from", msg.From,
 		"to", msg.To,
 		"reply_to", msg.ReplyTo,
 		"subject", msg.Subject,
 		"attachments", len(msg.Attachments),
-		"body", msg.Text,
+		"inline_images", len(msg.InlineImages),
+		"body_len", len(msg.Text),
 	)
 	return nil
 }

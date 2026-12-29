@@ -38,7 +38,11 @@ interface InboxSplitViewProps {
 function exportSubmissionsCSV(submissions: Submission[]) {
   if (submissions.length === 0) return
   const headers = ['Date', 'Form', 'Subject', 'Sender Email', 'Spam', 'Fields']
-  const escape = (val: string) => `"${val.replace(/"/g, '""')}"`
+  const escape = (val: string) => {
+    // Neutralize spreadsheet formula injection from attacker-controlled fields.
+    const safe = /^[=+\-@\t\r|%]/.test(val) ? `'${val}'` : val
+    return `"${safe.replace(/"/g, '""')}"`
+  }
   const rows = submissions.map((s) => [
     escape(s.created_at),
     escape(s.form_label),

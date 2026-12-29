@@ -21,6 +21,7 @@ const (
 	mcpServerVersion    = "1.0.0"
 	mcpDefaultProtocol  = "2025-06-18"
 	mcpMaxRequestBytes  = 1 << 20
+	mcpMaxBatchMessages = 50
 	mcpToolsListChanged = false
 )
 
@@ -130,6 +131,14 @@ func (h *MCPHandler) Handle(w http.ResponseWriter, r *http.Request) {
 				JSONRPC: "2.0",
 				ID:      json.RawMessage("null"),
 				Error:   &mcpError{Code: -32700, Message: "parse error"},
+			})
+			return
+		}
+		if len(rawMessages) > mcpMaxBatchMessages {
+			writeMCPResponse(w, http.StatusBadRequest, mcpResponse{
+				JSONRPC: "2.0",
+				ID:      json.RawMessage("null"),
+				Error:   &mcpError{Code: -32600, Message: "batch too large"},
 			})
 			return
 		}

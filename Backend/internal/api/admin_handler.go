@@ -163,7 +163,7 @@ func (h *AdminHandler) HandleSetUserSuspension(w http.ResponseWriter, r *http.Re
 		utils.WriteJSONError(w, http.StatusInternalServerError, "failed to update user access")
 		return
 	}
-	h.logger.Info("admin updated user access", "user_id", userID, "suspended", *req.Suspended)
+	h.logger.Info("admin updated user access", "actor_id", middleware.GetUserID(r.Context()), "user_id", userID, "suspended", *req.Suspended)
 	_ = utils.WriteJSON(w, http.StatusOK, utils.Envelope{
 		"success":   true,
 		"suspended": *req.Suspended,
@@ -191,7 +191,7 @@ func (h *AdminHandler) HandleDeleteUser(w http.ResponseWriter, r *http.Request) 
 		utils.WriteJSONError(w, http.StatusInternalServerError, "failed to delete user")
 		return
 	}
-	h.logger.Info("admin deleted user", "user_id", userID)
+	h.logger.Info("admin deleted user", "actor_id", middleware.GetUserID(r.Context()), "user_id", userID)
 	_ = utils.WriteJSON(w, http.StatusOK, utils.Envelope{"success": true})
 }
 
@@ -300,7 +300,7 @@ func (h *AdminHandler) HandleMigrateUser(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	h.logger.Info("admin sent user data export", "user_id", userID, "forms", len(keys), "submissions", len(submissions), "leads", len(leads))
+	h.logger.Info("admin sent user data export", "actor_id", middleware.GetUserID(ctx), "user_id", userID, "forms", len(keys), "submissions", len(submissions), "leads", len(leads))
 	_ = utils.WriteJSON(w, http.StatusOK, utils.Envelope{
 		"success": true,
 		"message": fmt.Sprintf("Data export sent to %s.", user.Email),
@@ -501,7 +501,7 @@ func (h *AdminHandler) HandleCreateAdmin(w http.ResponseWriter, r *http.Request)
 		utils.WriteJSONError(w, http.StatusInternalServerError, "failed to create admin user")
 		return
 	}
-	h.logger.Info("admin created admin account", "admin_id", admin.ID, "email", admin.Email)
+	h.logger.Info("admin created admin account", "actor_id", middleware.GetUserID(r.Context()), "admin_id", admin.ID, "email", admin.Email)
 	_ = utils.WriteJSON(w, http.StatusCreated, utils.Envelope{
 		"success": true,
 		"admin":   admin,
@@ -595,7 +595,7 @@ func (h *AdminHandler) HandleUpdateAdmin(w http.ResponseWriter, r *http.Request)
 		utils.WriteJSONError(w, http.StatusInternalServerError, "failed to update admin user")
 		return
 	}
-	h.logger.Info("admin updated admin account", "admin_id", admin.ID)
+	h.logger.Info("admin updated admin account", "actor_id", middleware.GetUserID(r.Context()), "admin_id", admin.ID)
 	_ = utils.WriteJSON(w, http.StatusOK, utils.Envelope{
 		"success": true,
 		"admin":   admin,
@@ -622,7 +622,7 @@ func (h *AdminHandler) HandleDeleteAdmin(w http.ResponseWriter, r *http.Request)
 		utils.WriteJSONError(w, http.StatusInternalServerError, "failed to delete admin user")
 		return
 	}
-	h.logger.Info("admin deleted admin account", "admin_id", id)
+	h.logger.Info("admin deleted admin account", "actor_id", middleware.GetUserID(r.Context()), "admin_id", id)
 	_ = utils.WriteJSON(w, http.StatusOK, utils.Envelope{"success": true})
 }
 
@@ -724,7 +724,7 @@ func (h *AdminHandler) HandleCreateError(w http.ResponseWriter, r *http.Request)
 		utils.WriteJSONError(w, http.StatusInternalServerError, "failed to create error")
 		return
 	}
-	h.logger.Info("admin created error report", "error_id", report.ID, "priority", report.Priority)
+	h.logger.Info("admin created error report", "actor_id", middleware.GetUserID(r.Context()), "error_id", report.ID, "priority", report.Priority)
 	_ = utils.WriteJSON(w, http.StatusCreated, utils.Envelope{
 		"success": true,
 		"report":  report,
@@ -815,7 +815,7 @@ func (h *AdminHandler) HandleUpdateError(w http.ResponseWriter, r *http.Request)
 		utils.WriteJSONError(w, http.StatusInternalServerError, "failed to update error")
 		return
 	}
-	h.logger.Info("admin updated error report", "error_id", report.ID, "status", report.Status, "priority", report.Priority)
+	h.logger.Info("admin updated error report", "actor_id", middleware.GetUserID(r.Context()), "error_id", report.ID, "status", report.Status, "priority", report.Priority)
 	_ = utils.WriteJSON(w, http.StatusOK, utils.Envelope{
 		"success": true,
 		"report":  report,
@@ -838,7 +838,7 @@ func (h *AdminHandler) HandleDeleteError(w http.ResponseWriter, r *http.Request)
 		utils.WriteJSONError(w, http.StatusInternalServerError, "failed to delete error")
 		return
 	}
-	h.logger.Info("admin deleted error report", "error_id", id)
+	h.logger.Info("admin deleted error report", "actor_id", middleware.GetUserID(r.Context()), "error_id", id)
 	_ = utils.WriteJSON(w, http.StatusOK, utils.Envelope{"success": true})
 }
 
@@ -975,7 +975,7 @@ func (h *AdminHandler) HandleFreeUserSpace(w http.ResponseWriter, r *http.Reques
 			h.logger.Warn("vacuum after free-up failed", "error", err)
 		}
 	}
-	h.logger.Info("admin freed user space",
+	h.logger.Info("admin freed user space", "actor_id", middleware.GetUserID(ctx),
 		"user_id", userID,
 		"deleted_submissions", deletedSubs,
 		"deleted_leads", deletedLeads,

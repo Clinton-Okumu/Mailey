@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -16,6 +17,7 @@ var (
 	ErrVerificationExpired  = errors.New("verification token expired")
 	ErrGoogleAccountLinked  = errors.New("google account already linked")
 	ErrPasswordResetExpired = errors.New("password reset token expired")
+	ErrFormLimitExceeded    = errors.New("form limit reached for user")
 )
 
 // Open initializes a pgxpool.Pool tuned for free-tier PostgreSQL hosts (Neon/Supabase).
@@ -183,4 +185,11 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 		return fmt.Errorf("run schema migration: %w", err)
 	}
 	return nil
+}
+
+// escapeLikePattern escapes LIKE wildcards in a user-supplied search term so
+// it is matched literally (use with `ILIKE ... ESCAPE '\'`).
+func escapeLikePattern(term string) string {
+	replacer := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return replacer.Replace(term)
 }

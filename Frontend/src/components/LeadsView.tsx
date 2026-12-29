@@ -79,7 +79,11 @@ function exportLeadsCSV(leads: Lead[]) {
     'Notes',
     'Created',
   ]
-  const esc = (v: string) => `"${v.replace(/"/g, '""')}"`
+  const esc = (v: string) => {
+    // Neutralize spreadsheet formula injection from attacker-controlled fields.
+    const safe = /^[=+\-@\t\r|%]/.test(v) ? `'${v}'` : v
+    return `"${safe.replace(/"/g, '""')}"`
+  }
   const rows = leads.map((l) => [
     esc(l.name),
     esc(l.email),

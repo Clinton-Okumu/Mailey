@@ -75,11 +75,12 @@ func (v *GoogleTokenVerifier) Verify(ctx context.Context, credential string) (*G
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
 	if err != nil {
-		return nil, fmt.Errorf("create google verification request: %w", err)
+		return nil, errors.New("create google verification request failed")
 	}
 	resp, err := v.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("google verification request failed: %w", err)
+		// Do not wrap: url.Error embeds the full URL incl. the id_token.
+		return nil, errors.New("google verification request failed")
 	}
 	defer resp.Body.Close()
 

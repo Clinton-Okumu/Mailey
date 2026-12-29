@@ -36,12 +36,12 @@ func (s *AdminStore) ListUserStorage(ctx context.Context, query string, limit, o
 		offset = 0
 	}
 	q := strings.TrimSpace(query)
-	pattern := "%" + q + "%"
+	pattern := "%" + escapeLikePattern(q) + "%"
 
 	var page StorageUserPage
 	if err := s.db.QueryRow(ctx, `
 		SELECT COUNT(*) FROM users
-		WHERE ($1 = '' OR email ILIKE $2 OR full_name ILIKE $2)
+		WHERE ($1 = '' OR email ILIKE $2 ESCAPE '\' OR full_name ILIKE $2 ESCAPE '\' )
 	`, q, pattern).Scan(&page.Total); err != nil {
 		return page, err
 	}
@@ -60,7 +60,7 @@ func (s *AdminStore) ListUserStorage(ctx context.Context, query string, limit, o
 			(SELECT COALESCE(SUM(ak.monthly_count), 0) FROM access_keys ak WHERE ak.user_id = u.id),
 			(SELECT COALESCE(SUM(ak.monthly_limit), 0) FROM access_keys ak WHERE ak.user_id = u.id)
 		FROM users u
-		WHERE ($1 = '' OR u.email ILIKE $2 OR u.full_name ILIKE $2)
+		WHERE ($1 = '' OR u.email ILIKE $2 ESCAPE '\' OR u.full_name ILIKE $2 ESCAPE '\')
 		ORDER BY
 			pg_column_size(u)
 			  + COALESCE((SELECT SUM(pg_column_size(s)) FROM submissions s WHERE s.user_id = u.id), 0)

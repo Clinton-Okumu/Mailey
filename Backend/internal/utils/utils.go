@@ -186,3 +186,16 @@ func ValidateRedirectURL(raw string, allowedDomains []string) (string, error) {
 	}
 	return u.String(), nil
 }
+
+// TruncateRunes truncates s to at most maxRunes runes without splitting a
+// multi-byte character.
+func TruncateRunes(s string, maxRunes int) string {
+	if maxRunes <= 0 {
+		return ""
+	}
+	runes := []rune(s)
+	if len(runes) <= maxRunes {
+		return s
+	}
+	return string(runes[:maxRunes])
+}

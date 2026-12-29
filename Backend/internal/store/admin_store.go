@@ -124,12 +124,12 @@ func (s *AdminStore) ListUsers(ctx context.Context, query string, limit, offset 
 		offset = 0
 	}
 	q := strings.TrimSpace(query)
-	pattern := "%" + q + "%"
+	pattern := "%" + escapeLikePattern(q) + "%"
 
 	var page AdminUsersPage
 	if err := s.db.QueryRow(ctx, `
 		SELECT COUNT(*) FROM users
-		WHERE ($1 = '' OR email ILIKE $2 OR full_name ILIKE $2)
+		WHERE ($1 = '' OR email ILIKE $2 ESCAPE '\' OR full_name ILIKE $2 ESCAPE '\' )
 	`, q, pattern).Scan(&page.Total); err != nil {
 		return page, err
 	}
@@ -142,7 +142,7 @@ func (s *AdminStore) ListUsers(ctx context.Context, query string, limit, offset 
 			(SELECT COUNT(*) FROM submissions s WHERE s.user_id = u.id),
 			(SELECT COUNT(*) FROM leads l WHERE l.user_id = u.id)
 		FROM users u
-		WHERE ($1 = '' OR u.email ILIKE $2 OR u.full_name ILIKE $2)
+		WHERE ($1 = '' OR u.email ILIKE $2 ESCAPE '\' OR u.full_name ILIKE $2 ESCAPE '\')
 		ORDER BY u.created_at DESC, u.id DESC
 		LIMIT $3 OFFSET $4
 	`, q, pattern, limit, offset)
@@ -187,7 +187,7 @@ func (s *AdminStore) SetUserSuspended(ctx context.Context, userID string, suspen
 
 	tag, err := tx.Exec(
 		ctx,
-		`UPDATE users SET is_suspended = $2, token_version = token_version + 1 WHERE id = $1`,
+		`UPDATE users SET is_suspended = $2, token_version = token_version + 1, password_reset_token_hash = NULL, password_reset_token_expires_at = NULL, password_reset_sent_at = NULL WHERE id = $1`,
 		userID, suspended,
 	)
 	if err != nil {
@@ -237,12 +237,12 @@ func (s *AdminStore) ListUsage(ctx context.Context, query string, limit, offset 
 		offset = 0
 	}
 	q := strings.TrimSpace(query)
-	pattern := "%" + q + "%"
+	pattern := "%" + escapeLikePattern(q) + "%"
 
 	var page AdminUsagePage
 	if err := s.db.QueryRow(ctx, `
 		SELECT COUNT(*) FROM users
-		WHERE ($1 = '' OR email ILIKE $2 OR full_name ILIKE $2)
+		WHERE ($1 = '' OR email ILIKE $2 ESCAPE '\' OR full_name ILIKE $2 ESCAPE '\' )
 	`, q, pattern).Scan(&page.Total); err != nil {
 		return page, err
 	}
@@ -256,7 +256,7 @@ func (s *AdminStore) ListUsage(ctx context.Context, query string, limit, offset 
 			(SELECT COUNT(*) FROM submissions s WHERE s.user_id = u.id),
 			(SELECT COUNT(*) FROM submissions s WHERE s.user_id = u.id AND s.created_at >= date_trunc('month', now()))
 		FROM users u
-		WHERE ($1 = '' OR u.email ILIKE $2 OR u.full_name ILIKE $2)
+		WHERE ($1 = '' OR u.email ILIKE $2 ESCAPE '\' OR u.full_name ILIKE $2 ESCAPE '\')
 		ORDER BY
 			(SELECT COUNT(*) FROM submissions s WHERE s.user_id = u.id) DESC,
 			u.created_at DESC, u.id DESC
@@ -452,12 +452,12 @@ func (s *AdminStore) ListAdmins(ctx context.Context, query string, limit, offset
 		offset = 0
 	}
 	q := strings.TrimSpace(query)
-	pattern := "%" + q + "%"
+	pattern := "%" + escapeLikePattern(q) + "%"
 
 	var total int64
 	if err := s.db.QueryRow(ctx, `
 		SELECT COUNT(*) FROM users
-		WHERE is_admin = true AND ($1 = '' OR email ILIKE $2 OR full_name ILIKE $2)
+		WHERE is_admin = true AND ($1 = '' OR email ILIKE $2 ESCAPE '\' OR full_name ILIKE $2 ESCAPE '\' )
 	`, q, pattern).Scan(&total); err != nil {
 		return nil, 0, err
 	}
@@ -465,7 +465,7 @@ func (s *AdminStore) ListAdmins(ctx context.Context, query string, limit, offset
 	rows, err := s.db.Query(ctx, `
 		SELECT `+adminAccountCols+`
 		FROM users
-		WHERE is_admin = true AND ($1 = '' OR email ILIKE $2 OR full_name ILIKE $2)
+		WHERE is_admin = true AND ($1 = '' OR email ILIKE $2 ESCAPE '\' OR full_name ILIKE $2 ESCAPE '\' )
 		ORDER BY created_at DESC, id DESC
 		LIMIT $3 OFFSET $4
 	`, q, pattern, limit, offset)

@@ -44,7 +44,7 @@ func SetupRoutes(a *app.Application) http.Handler {
 	apiMux.Handle("POST /api/v1/auth/forgot-password", a.IPLimiter.LimitByIP(http.HandlerFunc(a.AuthHandler.HandleForgotPassword)))
 	apiMux.Handle("POST /api/v1/auth/reset-password", a.IPLimiter.LimitByIP(http.HandlerFunc(a.AuthHandler.HandleResetPassword)))
 	apiMux.HandleFunc("POST /api/v1/auth/logout", a.AuthHandler.HandleLogout)
-	apiMux.HandleFunc("GET /api/v1/auth/verify", a.AuthHandler.HandleVerifyEmail)
+	apiMux.Handle("GET /api/v1/auth/verify", a.IPLimiter.LimitByIP(http.HandlerFunc(a.AuthHandler.HandleVerifyEmail)))
 
 	apiMux.Handle("GET /api/v1/auth/me", a.AuthMW.RequireAuth(http.HandlerFunc(a.AuthHandler.HandleMe)))
 	apiMux.Handle("PATCH /api/v1/auth/me", a.AuthMW.RequireAuth(http.HandlerFunc(a.AuthHandler.HandleUpdateMe)))
@@ -54,7 +54,7 @@ func SetupRoutes(a *app.Application) http.Handler {
 	apiMux.Handle("POST /api/v1/auth/resend-verification", a.AuthMW.RequireAuth(a.IPLimiter.LimitByIP(http.HandlerFunc(a.AuthHandler.HandleResendVerification))))
 
 	apiMux.Handle("GET /api/v1/keys", a.AuthMW.RequireAuth(http.HandlerFunc(a.KeyHandler.HandleListKeys)))
-	apiMux.Handle("POST /api/v1/keys", a.AuthMW.RequireAuth(http.HandlerFunc(a.KeyHandler.HandleCreateKey)))
+	apiMux.Handle("POST /api/v1/keys", a.AuthMW.RequireAuth(a.IPLimiter.LimitByIP(http.HandlerFunc(a.KeyHandler.HandleCreateKey))))
 	apiMux.Handle("PATCH /api/v1/keys/{id}", a.AuthMW.RequireAuth(http.HandlerFunc(a.KeyHandler.HandleUpdateKey)))
 	apiMux.Handle("DELETE /api/v1/keys/{id}", a.AuthMW.RequireAuth(http.HandlerFunc(a.KeyHandler.HandleDeleteKey)))
 	apiMux.Handle("POST /api/v1/keys/{id}/rotate", a.AuthMW.RequireAuth(a.IPLimiter.LimitByIP(http.HandlerFunc(a.KeyHandler.HandleRotateKey))))
@@ -71,7 +71,7 @@ func SetupRoutes(a *app.Application) http.Handler {
 	apiMux.Handle("DELETE /api/v1/leads/{id}", a.AuthMW.RequireAuth(http.HandlerFunc(a.LeadHandler.HandleDeleteLead)))
 
 	apiMux.Handle("GET /api/v1/api-tokens", a.AuthMW.RequireAuth(http.HandlerFunc(a.APITokenHandler.HandleListAPITokens)))
-	apiMux.Handle("POST /api/v1/api-tokens", a.AuthMW.RequireAuth(http.HandlerFunc(a.APITokenHandler.HandleCreateAPIToken)))
+	apiMux.Handle("POST /api/v1/api-tokens", a.AuthMW.RequireAuth(a.IPLimiter.LimitByIP(http.HandlerFunc(a.APITokenHandler.HandleCreateAPIToken))))
 	apiMux.Handle("DELETE /api/v1/api-tokens/{id}", a.AuthMW.RequireAuth(http.HandlerFunc(a.APITokenHandler.HandleRevokeAPIToken)))
 
 	// Staff-only admin API (session auth + live is_admin + allowlist check).
@@ -108,10 +108,10 @@ func SetupRoutes(a *app.Application) http.Handler {
 	// mcpCORS answers OPTIONS preflight before auth and allows MCP headers.
 	mux.Handle(
 		"/mcp",
-		mcpCORS(a.AuthMW.RequireMCPAuthorization(http.HandlerFunc(a.MCPHandler.Handle))),
+		mcpCORS(a.MCPLimiter.LimitByIP(a.AuthMW.RequireMCPAuthorization(http.HandlerFunc(a.MCPHandler.Handle)))),
 	)
 
-	return mux
+	return middleware.SecurityHeaders(a.Config.Env)(mux)
 }
 
 // mcpCORS allows remote MCP clients and browser-based inspectors to call /mcp with auth headers.

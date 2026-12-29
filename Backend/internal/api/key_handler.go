@@ -124,6 +124,10 @@ func (h *KeyHandler) HandleCreateKey(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.keys.CreateKey(r.Context(), key); err != nil {
+		if errors.Is(err, store.ErrFormLimitExceeded) {
+			utils.WriteJSONError(w, http.StatusForbidden, "Form limit reached for this account.")
+			return
+		}
 		h.logger.Error("create access key failed", "user_id", userID, "error", err)
 		utils.WriteJSONError(w, http.StatusInternalServerError, "failed to create access key")
 		return

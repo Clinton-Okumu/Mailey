@@ -42,6 +42,9 @@ func (m *AuthMiddleware) WithAPITokens(apiTokens store.APITokenStore) *AuthMiddl
 
 func (m *AuthMiddleware) RequireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !requireJSONContentType(w, r) {
+			return
+		}
 		claims, ok := m.authenticateJWT(r)
 		if !ok {
 			utils.WriteJSONError(w, http.StatusUnauthorized, "invalid or expired session")
@@ -79,6 +82,10 @@ func (m *AuthMiddleware) RequireAdmin(next http.Handler) http.Handler {
 			utils.WriteJSONError(w, http.StatusForbidden, "admin access required")
 			return
 		}
+		if user.IsSuspended {
+			utils.WriteJSONError(w, http.StatusForbidden, "admin access required")
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -89,6 +96,9 @@ func (m *AuthMiddleware) RequireAdmin(next http.Handler) http.Handler {
 // as full "manage" access.
 func (m *AuthMiddleware) RequireMCPAuthorization(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !requireJSONContentType(w, r) {
+			return
+		}
 		if bearer := extractBearerToken(r); strings.HasPrefix(bearer, tokens.APITokenPrefix) {
 			tok, email, ok := m.authenticateAPIToken(r.Context(), bearer)
 			if !ok {
@@ -142,6 +152,10 @@ func (m *AuthMiddleware) authenticateJWT(r *http.Request) (*tokens.SessionClaims
 		if err != nil || version != claims.TokenVersion {
 			return nil, false
 		}
+		suspended, err := m.users.IsUserSuspended(r.Context(), claims.UserID)
+		if err != nil || suspended {
+			return nil, false
+		}
 	}
 	return claims, true
 }
@@ -186,13 +200,29 @@ func GetUserEmail(ctx context.Context) string {
 }
 
 // GetAPITokenScope returns the effective scope ("read", "write", or "manage").
-// Session-JWT requests report "manage" for backwards compatibility.
+// Session-JWT requests carry an explicit "manage" scope from RequireAuth;
+// anything else without a token scope fails closed (empty).
 func GetAPITokenScope(ctx context.Context) string {
 	v, _ := ctx.Value(apiTokenScopeContextKey).(string)
-	if v == "" {
-		return store.APITokenScopeManage
-	}
 	return v
+}
+
+// requireJSONContentType rejects cross-origin simple requests that smuggle a
+// JSON body with a non-JSON Content-Type (e.g. text/plain CSRF probes).
+// Requests without a Content-Type (bodyless POSTs like logout/rotate) pass:
+// browsers cannot attach a JSON body cross-origin without a preflight.
+func requireJSONContentType(w http.ResponseWriter, r *http.Request) bool {
+	switch r.Method {
+	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+	default:
+		return true
+	}
+	ct := strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Type")))
+	if ct == "" || strings.Contains(ct, "application/json") {
+		return true
+	}
+	utils.WriteJSONError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+	return false
 }
 
 // GetAPITokenID returns the personal API token ID, or "" for session auth.

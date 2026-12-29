@@ -45,12 +45,12 @@ func (s *AdminStore) ListErrorReports(ctx context.Context, query, status, priori
 		offset = 0
 	}
 	q := strings.TrimSpace(query)
-	pattern := "%" + q + "%"
+	pattern := "%" + escapeLikePattern(q) + "%"
 	statusFilter := strings.ToLower(strings.TrimSpace(status))
 	priorityFilter := strings.ToLower(strings.TrimSpace(priority))
 
 	where := `
-		WHERE ($1 = '' OR title ILIKE $2 OR description ILIKE $2)
+		WHERE ($1 = '' OR title ILIKE $2 ESCAPE '\' OR description ILIKE $2 ESCAPE '\')
 		  AND ($3 = '' OR status = $3)
 		  AND ($4 = '' OR priority = $4)
 	`

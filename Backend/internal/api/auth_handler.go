@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Clinton-Okumu/Mailey/Backend/internal/mailer"
@@ -87,6 +88,9 @@ type AuthHandler struct {
 	appBaseURL            string
 	secureCookie          bool
 	logger                *slog.Logger
+
+	loginMu       sync.Mutex
+	loginFailures map[string][]time.Time
 }
 
 // WithGoogleVerifier enables Google sign-in for this handler.
@@ -127,6 +131,7 @@ func NewAuthHandler(
 		appBaseURL:            strings.TrimRight(appBaseURL, "/"),
 		secureCookie:          secureCookie,
 		logger:                logger,
+		loginFailures:         make(map[string][]time.Time),
 	}
 }
 
@@ -227,8 +232,7 @@ func (h *AuthHandler) HandleRegister(w http.ResponseWriter, r *http.Request) {
 		notice = friendlyMailError(err, "Account created, but we couldn't send the verification email yet.")
 	}
 
-	jwtToken, err := h.setSessionCookie(w, user)
-	if err != nil {
+	if _, err := h.setSessionCookie(w, user); err != nil {
 		h.logger.Error("sign session jwt failed", "error", err)
 		utils.WriteJSONError(w, http.StatusInternalServerError, "account created, please log in")
 		return
@@ -237,7 +241,6 @@ func (h *AuthHandler) HandleRegister(w http.ResponseWriter, r *http.Request) {
 	resp := utils.Envelope{
 		"success":                 true,
 		"user":                    user,
-		"token":                   jwtToken,
 		"verification_email_sent": emailSent,
 		"message":                 notice,
 	}
@@ -245,6 +248,49 @@ func (h *AuthHandler) HandleRegister(w http.ResponseWriter, r *http.Request) {
 		resp["retry_after"] = int(verificationResendCooldown.Seconds())
 	}
 	_ = utils.WriteJSON(w, http.StatusCreated, resp)
+}
+
+const (
+	loginFailureLimit  = 10
+	loginFailureWindow = 15 * time.Minute
+)
+
+func (h *AuthHandler) loginLocked(email string) bool {
+	h.loginMu.Lock()
+	defer h.loginMu.Unlock()
+	if h.loginFailures == nil {
+		h.loginFailures = make(map[string][]time.Time)
+	}
+	attempts := pruneLoginFailures(h.loginFailures[email])
+	h.loginFailures[email] = attempts
+	return len(attempts) >= loginFailureLimit
+}
+
+func (h *AuthHandler) recordLoginFailure(email string) {
+	h.loginMu.Lock()
+	defer h.loginMu.Unlock()
+	if h.loginFailures == nil {
+		h.loginFailures = make(map[string][]time.Time)
+	}
+	attempts := append(pruneLoginFailures(h.loginFailures[email]), time.Now().UTC())
+	h.loginFailures[email] = attempts
+}
+
+func (h *AuthHandler) clearLoginFailures(email string) {
+	h.loginMu.Lock()
+	defer h.loginMu.Unlock()
+	delete(h.loginFailures, email)
+}
+
+func pruneLoginFailures(attempts []time.Time) []time.Time {
+	cutoff := time.Now().UTC().Add(-loginFailureWindow)
+	kept := attempts[:0]
+	for _, at := range attempts {
+		if at.After(cutoff) {
+			kept = append(kept, at)
+		}
+	}
+	return kept
 }
 
 func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
@@ -259,6 +305,10 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		utils.WriteJSONError(w, http.StatusUnauthorized, "invalid email or password")
 		return
 	}
+	if h.loginLocked(email) {
+		utils.WriteJSONError(w, http.StatusTooManyRequests, "Too many failed sign-in attempts. Try again later.")
+		return
+	}
 
 	user, err := h.users.GetUserByEmail(r.Context(), email)
 	if err != nil {
@@ -268,16 +318,19 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte(req.Password))
+		h.recordLoginFailure(email)
 		utils.WriteJSONError(w, http.StatusUnauthorized, "invalid email or password")
 		return
 	}
 
 	if user.PasswordHash == "" {
 		_ = bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte(req.Password))
-		utils.WriteJSONError(w, http.StatusUnauthorized, "This account uses Google sign-in. Continue with Google instead.")
+		h.recordLoginFailure(email)
+		utils.WriteJSONError(w, http.StatusUnauthorized, "invalid email or password")
 		return
 	}
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.Password)); err != nil {
+		h.recordLoginFailure(email)
 		utils.WriteJSONError(w, http.StatusUnauthorized, "invalid email or password")
 		return
 	}
@@ -286,17 +339,16 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	jwtToken, err := h.setSessionCookie(w, user)
-	if err != nil {
+	if _, err := h.setSessionCookie(w, user); err != nil {
 		h.logger.Error("sign session jwt failed", "error", err)
 		utils.WriteJSONError(w, http.StatusInternalServerError, "failed to start session")
 		return
 	}
+	h.clearLoginFailures(email)
 
 	_ = utils.WriteJSON(w, http.StatusOK, utils.Envelope{
 		"success": true,
 		"user":    user,
-		"token":   jwtToken,
 	})
 }
 
@@ -362,9 +414,7 @@ func (h *AuthHandler) HandleGoogleOAuthStart(w http.ResponseWriter, r *http.Requ
 		}
 		accountType = normalized
 		referralSource = strings.TrimSpace(r.URL.Query().Get("referral_source"))
-		if len(referralSource) > 64 {
-			referralSource = referralSource[:64]
-		}
+		referralSource = utils.TruncateRunes(referralSource, 64)
 	}
 
 	nonce, err := tokens.GenerateRandomHex(16)
@@ -687,7 +737,7 @@ func (h *AuthHandler) HandleForgotPassword(w http.ResponseWriter, r *http.Reques
 		respondGeneric()
 		return
 	}
-	if user.PasswordHash == "" {
+	if user.PasswordHash == "" || user.IsSuspended {
 		respondGeneric()
 		return
 	}
@@ -710,7 +760,7 @@ func (h *AuthHandler) HandleForgotPassword(w http.ResponseWriter, r *http.Reques
 	}
 	if err := h.sendPasswordResetEmail(r, user.Email, resetToken); err != nil {
 		h.logger.Error("send password reset email failed", "user_id", user.ID, "error", err)
-		utils.WriteJSONError(w, http.StatusBadGateway, friendlyMailError(err, "Couldn't send the password reset email."))
+		respondGeneric()
 		return
 	}
 
@@ -743,6 +793,10 @@ func (h *AuthHandler) HandleResetPassword(w http.ResponseWriter, r *http.Request
 	}
 
 	user, err := h.users.ResetPasswordWithToken(r.Context(), hashToken(token), string(newHash))
+	if err == nil && user.IsSuspended {
+		utils.WriteJSONError(w, http.StatusForbidden, "This account has been suspended. Contact support.")
+		return
+	}
 	if err != nil {
 		switch {
 		case errors.Is(err, store.ErrPasswordResetExpired):
@@ -769,7 +823,26 @@ func (h *AuthHandler) HandleResetPassword(w http.ResponseWriter, r *http.Request
 	})
 }
 
-func (h *AuthHandler) HandleLogout(w http.ResponseWriter, _ *http.Request) {
+func (h *AuthHandler) HandleLogout(w http.ResponseWriter, r *http.Request) {
+	// Revoke the presented session token (if any) so a copied bearer token
+	// cannot be replayed after logout.
+	tokenStr := ""
+	if cookie, err := r.Cookie(middleware.SessionCookieName); err == nil {
+		tokenStr = cookie.Value
+	}
+	if tokenStr == "" {
+		if auth := r.Header.Get("Authorization"); len(auth) > 7 && strings.EqualFold(auth[:7], "Bearer ") {
+			tokenStr = strings.TrimSpace(auth[7:])
+		}
+	}
+	if tokenStr != "" && h.jwtSecret != nil {
+		if claims, err := tokens.VerifySessionJWT(h.jwtSecret, tokenStr); err == nil && claims.UserID != "" {
+			if err := h.users.BumpTokenVersion(r.Context(), claims.UserID); err != nil && !errors.Is(err, store.ErrNotFound) {
+				h.logger.Warn("logout: bump token version failed", "user_id", claims.UserID, "error", err)
+			}
+		}
+	}
+
 	http.SetCookie(w, &http.Cookie{
 		Name:     middleware.SessionCookieName,
 		Value:    "",
@@ -818,9 +891,7 @@ func (h *AuthHandler) HandleUpdateMe(w http.ResponseWriter, r *http.Request) {
 	var update store.ProfileUpdate
 	if req.FullName != nil {
 		name := strings.TrimSpace(*req.FullName)
-		if len(name) > 100 {
-			name = name[:100]
-		}
+		name = utils.TruncateRunes(name, 100)
 		update.FullName = &name
 	}
 	if req.Timezone != nil {
@@ -1108,17 +1179,10 @@ func (h *AuthHandler) HandleResendVerification(w http.ResponseWriter, r *http.Re
 }
 
 func friendlyMailError(err error, prefix string) string {
-	lower := strings.ToLower(err.Error())
-	switch {
-	case strings.Contains(lower, "domain is not verified") || strings.Contains(lower, "verify a domain"):
-		return prefix + " Your MAIL_FROM domain is not verified in Resend yet. Add a verified domain in Resend or set MAIL_FROM=\"Mailey <onboarding@resend.dev>\" in Backend/.env for local testing."
-	case strings.Contains(lower, "only send testing emails to your own"):
-		return prefix + " Resend's onboarding@resend.dev sender can only deliver to your own Resend account email until you verify a domain."
-	case strings.Contains(lower, "status 401") || strings.Contains(lower, "api key"):
-		return prefix + " Check that RESEND_API_KEY in Backend/.env is valid."
-	default:
-		return prefix + " Check Backend/.env mail settings (RESEND_API_KEY and MAIL_FROM) and server logs."
-	}
+	// Details are logged by callers; never expose mail-provider or server
+	// configuration hints to clients.
+	_ = err
+	return prefix + " Please try again later or contact support."
 }
 
 func (h *AuthHandler) sendVerificationEmail(r *http.Request, recipient, verifyToken string) error {
@@ -1195,9 +1259,7 @@ func normalizeReferralSource(raw string) *string {
 	if trimmed == "" {
 		return nil
 	}
-	if len(trimmed) > 64 {
-		trimmed = trimmed[:64]
-	}
+	trimmed = utils.TruncateRunes(trimmed, 64)
 	return &trimmed
 }
 

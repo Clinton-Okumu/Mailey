@@ -28,6 +28,16 @@ func (s *stubAdminUsers) GetTokenVersion(context.Context, string) (int, error) {
 	return 0, nil
 }
 
+func (s *stubAdminUsers) IsUserSuspended(_ context.Context, id string) (bool, error) {
+	u, ok := s.users[id]
+	if !ok {
+		return false, store.ErrNotFound
+	}
+	return u.IsSuspended, nil
+}
+
+func (s *stubAdminUsers) BumpTokenVersion(context.Context, string) error { return nil }
+
 func TestRequireAdmin(t *testing.T) {
 	secret := []byte("0123456789abcdef0123456789abcdef")
 	users := &stubAdminUsers{users: map[string]*store.User{
@@ -61,8 +71,10 @@ func TestRequireAdmin(t *testing.T) {
 	}{
 		{name: "no session", withCookie: false, wantStatus: http.StatusUnauthorized},
 		{name: "non-admin forbidden", userID: "user-1", email: "user@example.com", withCookie: true, wantStatus: http.StatusForbidden},
-		{name: "unknown user forbidden", userID: "ghost", email: "ghost@example.com", withCookie: true, wantStatus: http.StatusForbidden},
+		{name: "unknown user unauthenticated", userID: "ghost", email: "ghost@example.com", withCookie: true, wantStatus: http.StatusUnauthorized},
 		{name: "second admin allowed", userID: "admin-2", email: "other-admin@example.com", withCookie: true, wantStatus: http.StatusOK},
+		{name: "suspended admin unauthenticated", userID: "admin-susp", email: "suspended-admin@example.com", withCookie: true, wantStatus: http.StatusUnauthorized},
+		{name: "suspended user unauthenticated", userID: "user-susp", email: "suspended-user@example.com", withCookie: true, wantStatus: http.StatusUnauthorized},
 		{name: "admin allowed", userID: "admin-1", email: "admin@example.com", withCookie: true, wantStatus: http.StatusOK},
 	}
 

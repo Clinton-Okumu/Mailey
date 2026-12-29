@@ -165,9 +165,7 @@ func (h *LeadHandler) HandleUpdateLead(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Notes != nil {
 		n := strings.TrimSpace(*req.Notes)
-		if len(n) > 4000 {
-			n = n[:4000]
-		}
+		n = utils.TruncateRunes(n, 4000)
 		update.Notes = &n
 	}
 	if req.NextFollowUp != nil {

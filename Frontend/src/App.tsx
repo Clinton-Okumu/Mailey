@@ -126,14 +126,22 @@ export function App() {
     initialBanner.error ?? googleErrorBanner,
   )
   const [initialResendCooldown, setInitialResendCooldown] = useState(0)
+  // Capture the password-reset token once, then scrub it from the URL so it
+  // does not linger in history, screenshots, or shared-machine address bars.
+  const [resetToken] = useState<string | undefined>(() =>
+    new URLSearchParams(window.location.search).get('reset_token') ?? undefined,
+  )
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const hadStatusParam =
-      params.has('verified') || params.has('google_error')
+      params.has('verified') ||
+      params.has('google_error') ||
+      params.has('reset_token')
     if (hadStatusParam) {
       params.delete('verified')
       params.delete('google_error')
+      params.delete('reset_token')
       const qs = params.toString()
       const cleanUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`
       window.history.replaceState({}, '', cleanUrl)
@@ -246,8 +254,6 @@ export function App() {
     })
   }, [user, checkingSession])
 
-  const resetToken =
-    new URLSearchParams(window.location.search).get('reset_token') ?? undefined
 
   if (DOCS_PATH) {
     return (

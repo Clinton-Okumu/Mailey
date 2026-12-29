@@ -139,21 +139,25 @@ func (s *PostgresAPITokenStore) RevokeAPIToken(ctx context.Context, userID, toke
 func (s *PostgresAPITokenStore) GetAPITokenByHash(ctx context.Context, hash string) (*APIToken, string, error) {
 	var tok APIToken
 	var email string
+	var suspended bool
 	err := s.db.QueryRow(ctx, `
 		SELECT t.id, t.user_id, t.name, t.token_hash, t.token_prefix, t.scope,
-		       t.last_used_at, t.expires_at, t.revoked_at, t.created_at, u.email
+		       t.last_used_at, t.expires_at, t.revoked_at, t.created_at, u.email, u.is_suspended
 		FROM api_tokens t
 		JOIN users u ON u.id = t.user_id
 		WHERE t.token_hash = $1
 	`, hash).Scan(
 		&tok.ID, &tok.UserID, &tok.Name, &tok.TokenHash, &tok.TokenPrefix, &tok.Scope,
-		&tok.LastUsedAt, &tok.ExpiresAt, &tok.RevokedAt, &tok.CreatedAt, &email,
+		&tok.LastUsedAt, &tok.ExpiresAt, &tok.RevokedAt, &tok.CreatedAt, &email, &suspended,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, "", ErrNotFound
 	}
 	if err != nil {
 		return nil, "", err
+	}
+	if suspended {
+		return nil, "", ErrNotFound
 	}
 	return &tok, email, nil
 }
