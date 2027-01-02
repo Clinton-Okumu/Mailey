@@ -24,7 +24,7 @@ import (
 )
 
 const maxSubmissionBodyBytes = 128 * 1024 // 128 KB
-const maxSubmissionFields = 50
+const maxFormFields = 50                  // max non-magic form fields per submission
 
 var reservedFields = map[string]struct{}{
 	"accesskey":  {},
@@ -83,7 +83,7 @@ func (h *SubmitHandler) HandleSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if len(payload) > maxSubmissionFields {
+	if countFormFields(payload) > maxFormFields {
 		utils.WriteSubmissionError(w, r, http.StatusBadRequest, "Too many form fields.")
 		return
 	}
@@ -481,6 +481,23 @@ func getFieldFold(payload map[string]string, target string) string {
 		}
 	}
 	return ""
+}
+
+// countFormFields counts submitted form keys excluding magic/reserved fields,
+// normalizing key names the same way as extractDisplayFields.
+func countFormFields(payload map[string]string) int {
+	count := 0
+	for k := range payload {
+		key := strings.TrimSpace(k)
+		if key == "" {
+			continue
+		}
+		if _, isReserved := reservedFields[strings.ToLower(key)]; isReserved {
+			continue
+		}
+		count++
+	}
+	return count
 }
 
 func extractDisplayFields(payload map[string]string) []mailer.FormField {

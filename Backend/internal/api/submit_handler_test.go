@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -247,6 +248,112 @@ func TestSubmitHappyPathEscapesHTMLAndSetsReplyTo(t *testing.T) {
 	}
 	if strings.Contains(msg.HTML, "ml_live_test123") {
 		t.Fatalf("expected reserved field accessKey to be excluded from email body")
+	}
+}
+
+func TestSubmitFieldLimitExcludesMagicFields(t *testing.T) {
+	ks := &mockKeyStore{key: baseKey(), allowIncrement: true}
+	mp := &mockMailer{}
+	h := NewSubmitHandler(ks, nil, nil, mp, nil, nil, discardLogger())
+
+	payload := map[string]string{
+		"accessKey":  "ml_live_test123",
+		"subject":    "Project Inquiry",
+		"replyTo":    "visitor@example.com",
+		"redirectTo": "https://example.com/thanks",
+		"honeypot":   "",
+		"_gotcha":    "",
+	}
+	for i := 0; i < maxFormFields; i++ {
+		payload[fmt.Sprintf("field_%02d", i)] = fmt.Sprintf("value %d", i)
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/submit", bytes.NewReader(raw))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Origin", "https://example.com")
+
+	rec := httptest.NewRecorder()
+	h.HandleSubmit(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 with %d real fields + magic fields, got %d: %s", maxFormFields, rec.Code, rec.Body.String())
+	}
+	if len(mp.sent) != 1 {
+		t.Fatalf("expected 1 email sent, got %d", len(mp.sent))
+	}
+}
+
+func TestSubmitFieldLimitCountsRealFields(t *testing.T) {
+	ks := &mockKeyStore{key: baseKey(), allowIncrement: true}
+	mp := &mockMailer{}
+	h := NewSubmitHandler(ks, nil, nil, mp, nil, nil, discardLogger())
+
+	payload := map[string]string{
+		"accessKey": "ml_live_test123",
+		"subject":   "Too Many",
+		"honeypot":  "",
+	}
+	for i := 0; i < maxFormFields+1; i++ {
+		payload[fmt.Sprintf("field_%02d", i)] = fmt.Sprintf("value %d", i)
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/submit", bytes.NewReader(raw))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Origin", "https://example.com")
+
+	rec := httptest.NewRecorder()
+	h.HandleSubmit(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for %d real fields, got %d: %s", maxFormFields+1, rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "Too many form fields.") {
+		t.Fatalf("unexpected error body: %s", rec.Body.String())
+	}
+	if ks.incrementCalls != 0 || len(mp.sent) != 0 {
+		t.Fatalf("must not increment quota or send mail when field limit exceeded")
+	}
+}
+
+func TestSubmitFieldLimitCountsEmptyValuedFields(t *testing.T) {
+	ks := &mockKeyStore{key: baseKey(), allowIncrement: true}
+	mp := &mockMailer{}
+	h := NewSubmitHandler(ks, nil, nil, mp, nil, nil, discardLogger())
+
+	payload := map[string]string{"accessKey": "ml_live_test123"}
+	for i := 0; i < maxFormFields; i++ {
+		payload[fmt.Sprintf("field_%02d", i)] = fmt.Sprintf("value %d", i)
+	}
+	// One extra non-magic key with an empty value still counts as a field.
+	payload["empty_field"] = ""
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/submit", bytes.NewReader(raw))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Origin", "https://example.com")
+
+	rec := httptest.NewRecorder()
+	h.HandleSubmit(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when empty-valued key pushes count over limit, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "Too many form fields.") {
+		t.Fatalf("unexpected error body: %s", rec.Body.String())
 	}
 }
 
